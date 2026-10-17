@@ -11,8 +11,12 @@ float filterEnvelopeCutoff (float baseCutoffHz, float envelopeAmount,
 {
     const auto modulationOctaves = envelopeAmount * 4.0f * juce::jlimit (0.0f, 1.0f, envelopeSample)
                                  + juce::jlimit (-4.0f, 4.0f, lfoCutoffOctaves);
-    return juce::jlimit (20.0f, 0.45f * sampleRate,
-                         baseCutoffHz * std::exp2 (modulationOctaves));
+    const auto nyquistLimit = 0.45f * sampleRate;
+    const auto effectiveBase = (sampleRate > 50000.0f && baseCutoffHz >= 19990.0f)
+                                   ? nyquistLimit
+                                   : baseCutoffHz;
+    return juce::jlimit (20.0f, nyquistLimit,
+                         effectiveBase * std::exp2 (modulationOctaves));
 }
 
 float filterResonanceQ (float parameter) noexcept
@@ -31,11 +35,6 @@ float filterResonanceQ (float parameter) noexcept
 SynthVoice::SynthVoice (juce::AudioProcessorValueTreeState& p, std::uint32_t deterministicSeed)
     : params (p), random (deterministicSeed)
 {
-}
-
-float SynthVoice::nextRandom01() noexcept
-{
-    return random.nextUnitFloat();
 }
 
 void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const WavetableData*>* wt)
@@ -58,7 +57,6 @@ void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const Wave
     ampEnv.setSampleRate (sr); filterEnv.setSampleRate (sr);
     saturationStage.prepare (blockSize);
     preSaturationBuffer.setSize (2, juce::jmax (1, blockSize), false, true, true);
-    outputGainScratch.assign ((size_t) juce::jmax (1, blockSize), 0.0f);
     // Initialize smoothed parameters with 50ms ramp time.  Starting both the
     // current and target values from the host state avoids a startup ramp from
     // the default zero value.
@@ -87,14 +85,26 @@ void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const Wave
     initialiseSmoother (smoothedWavetable2, "osc2Pos", 0.35f);
     initialiseSmoother (smoothedWavetable3, "osc3Pos", 0.67f);
     initialiseSmoother (smoothedFilterEnvAmount, "filterEnvAmount", 0.5f);
+    smoothedPitchBend.reset (sr, 0.005);
+    smoothedPitchBend.setCurrentAndTargetValue (0.0f);
 }
 
-void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::SynthesiserSound*, int)
+void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::SynthesiserSound*,
+                            int currentPitchWheelPosition)
 {
+    const bool wasIdle = ! ampEnv.isActive();
     midiNote = midiNoteNumber;
     noteHz = juce::MidiMessage::getMidiNoteInHertz (midiNoteNumber);
     level = velocity; releasing = false;
     auto value = [this] (const char* id, float fallback) { if (auto* p = params.getRawParameterValue (id)) return p->load(); return fallback; };
+    if (wasIdle)
+    {
+        voiceFilterLeft.reset();
+        voiceFilterRight.reset();
+        previousFilterLeft.reset();
+        previousFilterRight.reset();
+        saturationStage.reset();
+    }
     // 작업 4: Start phase randomization
     float randomPhaseAmount = value ("randomPhase", 0.0f);
     if (randomPhaseAmount > 0.0f) {
@@ -115,7 +125,17 @@ void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::Synthesise
     activeType = (int) value ("filterType", 0.0f);
     fadeSlope = activeSlope;
     fadeType = activeType;
-    
+    // A held wheel starts the note already bent, so snap rather than glide.
+    pitchWheelMoved (currentPitchWheelPosition);
+    smoothedPitchBend.setCurrentAndTargetValue (smoothedPitchBend.getTargetValue());
+}
+
+void SynthVoice::pitchWheelMoved (int wheelValue)
+{
+    constexpr float bendRangeSemitones = 2.0f;
+    smoothedPitchBend.setTargetValue (
+        ((float) juce::jlimit (0, 16383, wheelValue) - 8192.0f) / 8192.0f
+        * bendRangeSemitones);
 }
 
 void SynthVoice::stopNote (float, bool allowTailOff)
@@ -127,7 +147,19 @@ void SynthVoice::stopNote (float, bool allowTailOff)
 void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, int count)
 {
     eon::ScopedDenormalsOff noDenormals;
-    if (! isVoiceActive()) return;
+    if (! isVoiceActive() || count <= 0) return;
+    const int maxChunk = juce::jmin (512, juce::jmax (1, preSaturationBuffer.getNumSamples()));
+    if (count > maxChunk)
+    {
+        for (int offset = 0; offset < count; offset += maxChunk)
+        {
+            const int chunk = juce::jmin (maxChunk, count - offset);
+            renderNextBlock (output, start + offset, chunk);
+            if (! isVoiceActive())
+                break;
+        }
+        return;
+    }
     auto* out = output.getWritePointer (0, start);
     auto* outRight = output.getNumChannels() > 1 ? output.getWritePointer (1, start) : nullptr;
     const auto* wt1 = params.getRawParameterValue ("osc1Pos");
@@ -219,6 +251,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     const float osc3DetuneScaled = osc3Detune * keyTrackScale;
     auto* preSatLeft = preSaturationBuffer.getWritePointer (0);
     auto* preSatRight = preSaturationBuffer.getWritePointer (1);
+    float blockStartSat = smoothedSaturation.getCurrentValue();
+    float blockEndSat = blockStartSat;
     for (int i = 0; i < count; ++i)
     {
         // 작업 3: Drift LFO advance
@@ -233,6 +267,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         const float l2 = smoothedOsc2Level.getNextValue();
         const float l3 = smoothedOsc3Level.getNextValue();
         const float saturation = smoothedSaturation.getNextValue();
+        if (i == 0) blockStartSat = saturation;
+        blockEndSat = saturation;
         // Filter drive is no longer a linear pre-gain here: SlopeFilter owns it
         // and clips its first section's drive node. See SlopeFilter.h.
         const float filterDriveDb = smoothedFilterDrive.getNextValue();
@@ -247,7 +283,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         lfo2Phase += lfo2Increment;
         lfo1Phase -= std::floor (lfo1Phase);
         lfo2Phase -= std::floor (lfo2Phase);
-        float pitchSemitones = driftMod * 12.0f;
+        float pitchSemitones = smoothedPitchBend.getNextValue() + driftMod * 12.0f;
         float lfoCutoffOctaves = 0.0f;
         float wavetableMod = 0.0f;
         const auto applyLfo = [&] (float value, float depth, int destination)
@@ -269,11 +305,11 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
                                                                               fenv, (float) sampleRate,
                                                                               lfoCutoffOctaves);
         voiceFilterLeft.setParams (slope, type, modulatedCutoff, resonance, filterDriveDb, sampleRate);
-        voiceFilterRight.setParams (slope, type, modulatedCutoff, resonance, filterDriveDb, sampleRate);
+        voiceFilterRight.copyParamsFrom (voiceFilterLeft);
         if (filterFadeSamplesRemaining > 0)
         {
             previousFilterLeft.setParams (fadeSlope, fadeType, modulatedCutoff, resonance, filterDriveDb, sampleRate);
-            previousFilterRight.setParams (fadeSlope, fadeType, modulatedCutoff, resonance, filterDriveDb, sampleRate);
+            previousFilterRight.copyParamsFrom (previousFilterLeft);
         }
         float osc1Left = 0.0f, osc1Right = 0.0f;
         float osc2Left = 0.0f, osc2Right = 0.0f;
@@ -314,13 +350,10 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         const float vcaGain = env * level * 0.25f;
         const float vcaLeft = left * vcaGain;
         const float vcaRight = right * vcaGain;
-        outputGainScratch[(size_t) i] = 1.0f;
         preSatLeft[i] = vcaLeft * (1.0f + saturation * 8.0f);
         preSatRight[i] = outRight != nullptr ? vcaRight * (1.0f + saturation * 8.0f) : 0.0f;
     }
 
-    const float saturation = smoothedSaturation.getCurrentValue();
-    const float satMakeup = 1.0f - saturation * 0.18f;
     const auto qualityIndex = (int) params.getRawParameterValue ("saturationQuality")->load();
     // Plan C SQ-2: the High (4x) tier was removed. Swept across probe pitches
     // whose third harmonic folds just above Nyquist (see docs/quality/c2), it
@@ -330,19 +363,23 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     // as Normal.
     const int requestedQuality = juce::jlimit (0, 2, qualityIndex);
     saturationStage.setQuality (static_cast<SaturationStage::Quality> (requestedQuality >= 2 ? 1 : requestedQuality));
-    // Saturation only matters once drive is actually applied, but a block inside
-    // a ramp keeps the stage running so smoothed attacks receive the same
-    // antialiasing as steady state does.
-    const bool saturationBypassed = saturation <= 0.005f && ! smoothedSaturation.isSmoothing();
-    if (saturationBypassed)
+    constexpr float kFullWetSaturation = 0.05f;
+    const float startWetMix = juce::jlimit (0.0f, 1.0f, blockStartSat / kFullWetSaturation);
+    const float endWetMix = juce::jlimit (0.0f, 1.0f, blockEndSat / kFullWetSaturation);
+    if (startWetMix <= 0.0f && endWetMix <= 0.0f)
         saturationStage.processBypass (preSatLeft, outRight != nullptr ? preSatRight : nullptr, count);
     else
-        saturationStage.process (preSatLeft, outRight != nullptr ? preSatRight : nullptr, count);
+        saturationStage.process (preSatLeft, outRight != nullptr ? preSatRight : nullptr, count,
+                                 startWetMix, endWetMix);
+    const float startMakeup = 1.0f - blockStartSat * 0.18f;
+    const float endMakeup = 1.0f - blockEndSat * 0.18f;
+    const float invCount = count > 1 ? 1.0f / (float) (count - 1) : 0.0f;
     for (int i = 0; i < count; ++i)
     {
-        out[i] += preSatLeft[i] * satMakeup * outputGainScratch[(size_t) i];
+        const float satMakeup = startMakeup + (endMakeup - startMakeup) * (float) i * invCount;
+        out[i] += preSatLeft[i] * satMakeup;
         if (outRight != nullptr)
-            outRight[i] += preSatRight[i] * satMakeup * outputGainScratch[(size_t) i];
+            outRight[i] += preSatRight[i] * satMakeup;
     }
     if (releasing && ampEnv.isActive() == false) clearCurrentNote();
 }

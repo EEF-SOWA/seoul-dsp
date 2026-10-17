@@ -462,10 +462,38 @@ int main()
 
     const auto positiveEnvelope = SeoulDSPQuality::filterEnvelopeCutoff (1000.0f, 1.0f, 1.0f, 48000.0f);
     const auto negativeEnvelope = SeoulDSPQuality::filterEnvelopeCutoff (1000.0f, -1.0f, 1.0f, 48000.0f);
+    const auto open96k = SeoulDSPQuality::filterEnvelopeCutoff (20000.0f, 0.0f, 0.0f, 96000.0f);
     test.expect (std::abs (positiveEnvelope - 16000.0f) < 50.0f,
                  "filter envelope reaches +4 octaves before safe clamp");
     test.expect (std::abs (negativeEnvelope - 62.5f) < 2.0f,
                  "filter envelope reaches -4 octaves before safe clamp");
+    test.expect (std::abs (open96k - 0.45f * 96000.0f) < 1.0f,
+                 "open cutoff knob reaches the 0.45*sr ceiling at 96 kHz");
+
+    // Oversized host buffer guard (Finding 1). Hosts can hand processBlock a
+    // buffer larger than the samplesPerBlock passed to prepareToPlay during
+    // offline bounce or variable-block scheduling.
+    {
+        auto oversizedProcessor = std::make_unique<HybridWavetableAudioProcessor>();
+        oversizedProcessor->setBusesLayout ({ {}, juce::AudioChannelSet::stereo() });
+        oversizedProcessor->prepareToPlay (48000.0, 64);
+        juce::AudioBuffer<float> oversizedBuffer (2, 2048);
+        oversizedBuffer.clear();
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+        oversizedProcessor->processBlock (oversizedBuffer, midi);
+        bool oversizedFinite = true;
+        float oversizedPeak = 0.0f;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < oversizedBuffer.getNumSamples(); ++i)
+            {
+                const float s = oversizedBuffer.getSample (ch, i);
+                oversizedFinite &= std::isfinite (s);
+                oversizedPeak = juce::jmax (oversizedPeak, std::abs (s));
+            }
+        test.expect (oversizedFinite && oversizedPeak > 1.0e-3f && oversizedPeak <= 1.0f,
+                     "oversized 2048-sample block on a 64-sample prepared processor renders safely");
+    }
 
     test.expect (maximumDifference (renderIsolatedOscillator ("osc2", "osc2Unison", 1, 200u),
                                     renderIsolatedOscillator ("osc2", "osc2Unison", 4, 200u)) > 1.0e-5f,
@@ -679,20 +707,29 @@ int main()
             if (auto* parameter = processor.parameters.getParameter ("osc1Unison"))
                 parameter->setValueNotifyingHost (parameter->convertTo0to1 (8.0f));
         });
+        const auto withSatStep = renderHeldNote ([switchBlock] (auto& processor, int blockIndex)
+        {
+            if (blockIndex != switchBlock) return;
+            if (auto* parameter = processor.parameters.getParameter ("saturation"))
+                parameter->setValueNotifyingHost (parameter->convertTo0to1 (0.25f));
+        });
         const int windowFirst = switchSample - 256;
         const int windowLast = switchSample + 2048;
         const auto steadyJump = largestJump (steady, windowFirst, windowLast);
         const auto slopeJump = largestJump (withSlopeStep, windowFirst, windowLast);
         const auto typeJump = largestJump (withTypeStep, windowFirst, windowLast);
         const auto unisonJump = largestJump (withUnisonStep, windowFirst, windowLast);
-        std::printf ("  step-jump audit: steady %.5f | slope %.5f | type %.5f | unison %.5f\n",
-                     steadyJump.maxJump, slopeJump.maxJump, typeJump.maxJump, unisonJump.maxJump);
+        const auto satJump = largestJump (withSatStep, windowFirst, windowLast);
+        std::printf ("  step-jump audit: steady %.5f | slope %.5f | type %.5f | unison %.5f | sat %.5f\n",
+                     steadyJump.maxJump, slopeJump.maxJump, typeJump.maxJump, unisonJump.maxJump, satJump.maxJump);
         test.expect (slopeJump.maxJump < 4.0f * steadyJump.maxJump,
                      "filter slope step does not click");
         test.expect (typeJump.maxJump < 4.0f * steadyJump.maxJump,
                      "filter type step does not click");
-        test.expect (unisonJump.maxJump < 4.0f * steadyJump.maxJump,
+        test.expect (unisonJump.maxJump < 2.0f * steadyJump.maxJump,
                      "unison count step does not click");
+        test.expect (satJump.maxJump < 4.0f * steadyJump.maxJump,
+                     "saturation step across bypass threshold does not click");
     }
 
     // Output headroom (Plan C SQ-1). A dense chord with the full oscillator
@@ -707,6 +744,157 @@ int main()
         test.expect (metrics.samplePeakDbFS <= 0.0,
                      juce::String ("the worst-case legal patch stays at or below 0 dBFS (measured ")
                          + juce::String (metrics.samplePeakDbFS, 2) + " dBFS)");
+    }
+
+    // Pitch bend. The wheel was a stub, so a bent note still rendered at the
+    // unbent pitch. Full-scale up (16383) is +2 semitones on the standard
+    // range, taking C4 (261.63 Hz) to D4 (293.66 Hz).
+    {
+        audioquality::AudioQualityFixture fixture;
+        fixture.id = "pitch-bend-up";
+        fixture.durationSeconds = 0.4;
+        fixture.tailSeconds = 0.0;
+        fixture.midi = { { juce::MidiMessage::pitchWheel (1, 16383), 0 },
+                         { juce::MidiMessage::noteOn (1, 60, 0.8f), 0 } };
+        const auto bent = audioquality::OfflineRenderer::render (fixture, [] (auto& processor)
+        {
+            const auto set = [&] (const char* id, float value)
+            {
+                if (auto* parameter = processor.parameters.getParameter (id))
+                    parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+            };
+            set ("osc1Level", 1.0f);
+            set ("osc2Level", 0.0f);
+            set ("osc3Level", 0.0f);
+            set ("osc1Pos", 0.0f);
+            set ("osc1Unison", 1.0f);
+            set ("driftDepth", 0.0f);
+            set ("lfo1Depth", 0.0f);
+            set ("lfo2Depth", 0.0f);
+            set ("cutoff", 20000.0f);
+            set ("resonance", 0.1f);
+            set ("filterEnvAmount", 0.0f);
+            set ("saturation", 0.0f);
+            set ("ampAttack", 0.001f);
+            set ("ampDecay", 0.001f);
+            set ("ampSustain", 1.0f);
+            set ("delayMix", 0.0f);
+            set ("reverbMix", 0.0f);
+            set ("output", 0.0f);
+        });
+        const int windowStart = (int) (0.2 * fixture.sampleRate);
+        const int windowCount = (int) (0.2 * fixture.sampleRate);
+        const double measured = audioquality::estimateFundamentalHz (
+            bent.getReadPointer (0, windowStart), windowCount, fixture.sampleRate,
+            200.0, 400.0);
+        const double cents = audioquality::centsError (measured, 293.66);
+        std::printf ("  pitch bend +2 semitones: measured %.2f Hz (%.1f cents from D4)\n",
+                     measured, cents);
+        test.expect (std::abs (cents) < 50.0,
+                     juce::String ("pitch wheel full-up bends C4 to D4 (measured ")
+                         + juce::String (measured, 2) + " Hz)");
+    }
+
+    // FDN reverb tail: a short held note with the reverb open must leave a
+    // decaying tail after note-off that a dry render does not have.
+    {
+        const auto renderTail = [] (float reverbMix)
+        {
+            audioquality::AudioQualityFixture fixture;
+            fixture.id = "reverb-tail-" + juce::String (reverbMix);
+            fixture.durationSeconds = 0.5;
+            fixture.tailSeconds = 2.0;
+            fixture.midi = { { juce::MidiMessage::noteOn (1, 60, 0.8f), 0 },
+                             { juce::MidiMessage::noteOff (1, 60), (int) (0.3 * fixture.sampleRate) } };
+            return audioquality::OfflineRenderer::render (fixture, [reverbMix] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.001f);
+                set ("ampSustain", 1.0f);
+                set ("ampRelease", 0.05f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", reverbMix);
+                set ("reverbSize", 0.8f);
+                set ("reverbDamping", 0.5f);
+                set ("output", 0.0f);
+            });
+        };
+        const auto dry = renderTail (0.0f);
+        const auto wet = renderTail (1.0f);
+        const int tailStart = (int) (1.5 * 48000.0);
+        const auto rmsOf = [tailStart] (const juce::AudioBuffer<float>& buffer)
+        {
+            double sum = 0.0;
+            int count = 0;
+            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+                for (int i = tailStart; i < buffer.getNumSamples(); ++i)
+                {
+                    const double s = buffer.getSample (channel, i);
+                    sum += s * s;
+                    ++count;
+                }
+            return std::sqrt (sum / (double) count);
+        };
+        const double dryTail = rmsOf (dry);
+        const double wetTail = rmsOf (wet);
+        std::printf ("  reverb tail rms: dry %.6f | wet %.6f\n", dryTail, wetTail);
+        test.expect (wetTail > 10.0 * dryTail,
+                     "reverb leaves an audible tail after note-off");
+    }
+
+    // FDN unit behaviour: finite for seconds at maximum decay, the tail decays,
+    // and the stereo halves are decorrelated.
+    {
+        FdnReverb reverb;
+        juce::dsp::ProcessSpec spec { 48000.0, 256, 2 };
+        reverb.prepare (spec);
+        FdnReverb::Parameters parameters;
+        parameters.roomSize = 1.0f;
+        parameters.damping = 0.5f;
+        parameters.wetLevel = 1.0f;
+        parameters.dryLevel = 0.0f;
+        reverb.setParameters (parameters);
+
+        juce::AudioBuffer<float> buffer (2, 3 * 48000);
+        buffer.clear();
+        buffer.setSample (0, 0, 1.0f);
+        buffer.setSample (1, 0, 1.0f);
+        for (int start = 0; start < buffer.getNumSamples(); start += 256)
+        {
+            const int count = juce::jmin (256, buffer.getNumSamples() - start);
+            auto block = juce::dsp::AudioBlock<float> (buffer).getSubBlock ((size_t) start, (size_t) count);
+            reverb.process (juce::dsp::ProcessContextReplacing<float> (block));
+        }
+
+        float peak = 0.0f;
+        bool finite = true;
+        double firstHalf = 0.0, secondHalf = 0.0, lrDiff = 0.0;
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            const float l = buffer.getSample (0, i);
+            const float r = buffer.getSample (1, i);
+            finite &= std::isfinite (l) && std::isfinite (r);
+            peak = juce::jmax (peak, std::abs (l), std::abs (r));
+            lrDiff = juce::jmax (lrDiff, (double) std::abs (l - r));
+            if (i < buffer.getNumSamples() / 2)
+                firstHalf += (double) l * l;
+            else
+                secondHalf += (double) l * l;
+        }
+        std::printf ("  fdn impulse: peak %.3f | first/second half rms ratio %.3f | max L-R %.3f\n",
+                     peak, std::sqrt (secondHalf / firstHalf), lrDiff);
+        test.expect (finite, "fdn stays finite at maximum room size");
+        test.expect (peak > 0.01f && peak < 4.0f, "fdn wet level is sane");
+        test.expect (secondHalf < firstHalf, "fdn tail decays");
+        test.expect (lrDiff > 0.05 * (double) peak, "fdn stereo output is decorrelated");
     }
 
     return test.result();

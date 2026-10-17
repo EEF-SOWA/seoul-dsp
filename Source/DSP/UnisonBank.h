@@ -32,7 +32,12 @@ public:
 private:
     std::array<WavetableOscillator, 8> oscillators;
     std::array<UnisonLane, 8> cachedLanes {};
+    std::array<WavetableOscillator, 8> previousOscillators;
+    std::array<UnisonLane, 8> previousLanes {};
     int cachedCount = -1;
+    int previousCount = 1;
+    int unisonFadeSamplesRemaining = 0;
+    int unisonFadeLength = 240;
     float cachedDetuneCents = -1.0f;
     float cachedStereoSpread = -1.0f;
 };

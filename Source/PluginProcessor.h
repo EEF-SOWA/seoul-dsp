@@ -3,6 +3,7 @@
 #include <Dsp/Rng.h>
 #include "DSP/SynthVoice.h"
 #include "DSP/OutputSafety.h"
+#include "DSP/FdnReverb.h"
 #include "EditorTypes.h"
 #include <cstdint>
 
@@ -77,13 +78,16 @@ private:
     juce::dsp::LinkwitzRileyFilter<float> monoBassLowpass, monoBassHighpass;
     // Reused by the master-width crossover; never allocate from processBlock().
     juce::AudioBuffer<float> lowBandScratch;
-    juce::dsp::Reverb reverb;
+    // FDN reverb; keeps juce::dsp::Reverb's parameter contract but replaces
+    // the metallic Freeverb comb bank. See DSP/FdnReverb.h.
+    FdnReverb reverb;
     OutputSafety outputSafety;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedDelayTime;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedDelayFeedback;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedDelayMix;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedReverbMix;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMasterWidth;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedOutputGain;
     bool effectSmoothersNeedInitialisation = true;
 
     std::array<float, 128> heldNoteVelocity {};

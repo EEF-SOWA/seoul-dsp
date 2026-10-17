@@ -51,7 +51,7 @@ public:
     bool canPlaySound (juce::SynthesiserSound* sound) override { return dynamic_cast<SynthSound*> (sound) != nullptr; }
     void startNote (int midiNoteNumber, float velocity, juce::SynthesiserSound*, int) override;
     void stopNote (float, bool allowTailOff) override;
-    void pitchWheelMoved (int) override {}
+    void pitchWheelMoved (int wheelValue) override;
     void controllerMoved (int, int) override {}
     void prepare (double sampleRate, int blockSize, const std::atomic<const WavetableData*>* wavetable);
     void renderNextBlock (juce::AudioBuffer<float>&, int startSample, int numSamples) override;
@@ -71,6 +71,10 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedWavetable2;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedWavetable3;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedFilterEnvAmount;
+    // 14-bit wheel position carried in semitones so the per-sample path only
+    // adds it to the LFO/drift pitch sum. Smoothed over ~5 ms so a stepped
+    // wheel stream does not zipper the pitch.
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedPitchBend;
     // Four real slopes over the eon TPT primitives. Replaced the JUCE SVF pair,
     // whose two-stage cascade was the only way to change the slope and whose
     // resonance parameter was a Q of at most 1.0 (see SlopeFilter.h).
@@ -99,9 +103,6 @@ private:
     // existing per-voice tone character.
     SaturationStage saturationStage;
     juce::AudioBuffer<float> preSaturationBuffer;
-    std::vector<float> outputGainScratch;
     float driftPhase = 0.0f;
     RealtimeRandom random { 1u };
-
-    float nextRandom01() noexcept;
 };

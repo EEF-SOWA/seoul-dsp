@@ -206,6 +206,21 @@ void runContractGate (audioquality::TestHarness& test)
     test.expect ((int) HybridWavetableAudioProcessor::getFactoryPresetNames().size() == kPresetCount,
                  "the factory bank exposes the expected number of presets");
 
+    // Dirty-state isolation (Finding 5): modifying parameters not explicitly
+    // listed in FactoryPreset (e.g. arpEnabled, osc1Unison, delayMix) must not
+    // leak into a newly loaded factory preset.
+    if (auto* p = processor->parameters.getParameter ("arpEnabled"))
+        p->setValueNotifyingHost (1.0f);
+    if (auto* p = processor->parameters.getParameter ("osc1Unison"))
+        p->setValueNotifyingHost (1.0f);
+    if (auto* p = processor->parameters.getParameter ("delayMix"))
+        p->setValueNotifyingHost (0.8f);
+    processor->applyFactoryPreset (2);
+    test.expect (plainParameter (*processor, "arpEnabled") < 0.5f
+                     && std::abs (plainParameter (*processor, "osc1Unison") - 1.0f) < 1.0e-3f
+                     && std::abs (plainParameter (*processor, "delayMix")) < 1.0e-3f,
+                 "applyFactoryPreset resets non-overridden parameters to their defaults");
+
     std::vector<std::vector<float>> signatures;
     bool allFinite = true;
     float loudest = 0.0f;

@@ -356,6 +356,11 @@ void runCornerGainSweep (audioquality::TestHarness& test)
     // travel has to end somewhere a note can be held on.
     test.expect (ringingCyclesForQ (lowPass.back().measuredQ) > 12,
                  "the top of the travel rings long enough to sustain a note");
+
+    const auto bandPass = sweepMeasuredQ (1, 2, cutoffHz, 5);
+    printSweep ("band-pass, 12 dB/oct", bandPass);
+    test.expect (bandPass.back().measuredQ > 15.0,
+                 "band-pass resonance reaches a pronounced peak (Q above 15)");
 }
 
 // Ringing, measured as oscillation cycles rather than decay time. Counting
@@ -398,12 +403,9 @@ void runSectionStabilityMatrix (audioquality::TestHarness& test)
         for (int type = 0; type < 3; ++type)
             for (const auto q : { 0.5, 1.0, 4.0, 10.0, 20.0 })
             {
-                // Only slope 1 is a bare resonant section, so only it has a
-                // corner gain that must track Q. Slope 0 is a one-pole where the
-                // damping coefficient does nothing, and band-pass splits into
-                // one-pole skirts that deliberately ignore resonance, so
-                // scoring either against Q would be measuring the wrong thing.
-                if (slope == 1 && type != 2)
+                // Slope 1 is the bare 2-pole SvfTPT section across low-pass,
+                // high-pass, and band-pass, so all three track |H(j*w0)| = Q.
+                if (slope == 1)
                 {
                     const auto measured = sectionCornerGainDb (slope, type, 1000.0, q);
                     worstRatio = juce::jmax (worstRatio,

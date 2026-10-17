@@ -339,6 +339,10 @@ void HybridWavetableAudioProcessor::prepareToPlay (double sr, int block)
     initialiseEffectSmoother (smoothedDelayMix, "delayMix", 0.0f);
     initialiseEffectSmoother (smoothedReverbMix, "reverbMix", 0.0f);
     initialiseEffectSmoother (smoothedMasterWidth, "masterWidth", 1.0f);
+    smoothedOutputGain.reset (sr, rampSeconds);
+    const auto* outputParam = parameters.getRawParameterValue ("output");
+    smoothedOutputGain.setCurrentAndTargetValue (
+        juce::Decibels::decibelsToGain (outputParam != nullptr ? outputParam->load() : -6.0f));
     effectSmoothersNeedInitialisation = true;
 }
 void HybridWavetableAudioProcessor::releaseResources() {}
@@ -370,6 +374,9 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
         initialiseNow (smoothedDelayMix, "delayMix");
         initialiseNow (smoothedReverbMix, "reverbMix");
         initialiseNow (smoothedMasterWidth, "masterWidth");
+        if (const auto* outputParam = parameters.getRawParameterValue ("output"))
+            smoothedOutputGain.setCurrentAndTargetValue (
+                juce::Decibels::decibelsToGain (outputParam->load()));
         effectSmoothersNeedInitialisation = false;
     }
     for (const auto metadata : m)
@@ -398,37 +405,57 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
     b.clear();
     synth.renderNextBlock (b, m, 0, b.getNumSamples());
     releaseWavetableForAudio (wavetableSlot);
-    b.applyGain (juce::Decibels::decibelsToGain (parameters.getRawParameterValue ("output")->load()));
+    smoothedOutputGain.setTargetValue (
+        juce::Decibels::decibelsToGain (parameters.getRawParameterValue ("output")->load()));
+    if (smoothedOutputGain.isSmoothing())
+    {
+        for (int i = 0; i < b.getNumSamples(); ++i)
+        {
+            const float g = smoothedOutputGain.getNextValue();
+            for (int ch = 0; ch < b.getNumChannels(); ++ch)
+                b.setSample (ch, i, b.getSample (ch, i) * g);
+        }
+    }
+    else
+    {
+        b.applyGain (smoothedOutputGain.getCurrentValue());
+    }
     if (b.getNumChannels() > 1)
     {
         smoothedMasterWidth.setTargetValue (juce::jlimit (0.0f, 2.0f,
                                                           parameters.getRawParameterValue ("masterWidth")->load()));
         // Elliptical Sub-Bass Crossover: Keep low end (<100Hz) pure mono to prevent phase cancellation
-        const auto samples = b.getNumSamples();
-        for (int channel = 0; channel < 2; ++channel)
-            lowBandScratch.copyFrom (channel, 0, b, channel, 0, samples);
-        auto lowBlock = juce::dsp::AudioBlock<float> (lowBandScratch).getSubBlock (0, (size_t) samples);
-        juce::dsp::AudioBlock<float> highBlock (b);
-        monoBassLowpass.process (juce::dsp::ProcessContextReplacing<float> (lowBlock));
-        monoBassHighpass.process (juce::dsp::ProcessContextReplacing<float> (highBlock));
-
-        for (int i = 0; i < b.getNumSamples(); ++i)
+        const int totalSamples = b.getNumSamples();
+        const int maxScratch = juce::jmax (1, lowBandScratch.getNumSamples());
+        for (int offset = 0; offset < totalSamples; offset += maxScratch)
         {
-            const auto width = smoothedMasterWidth.getNextValue();
-            if (width <= 0.0001f)
+            const int chunk = juce::jmin (maxScratch, totalSamples - offset);
+            for (int channel = 0; channel < 2; ++channel)
+                lowBandScratch.copyFrom (channel, 0, b, channel, offset, chunk);
+            auto lowBlock = juce::dsp::AudioBlock<float> (lowBandScratch).getSubBlock (0, (size_t) chunk);
+            auto highBlock = juce::dsp::AudioBlock<float> (b).getSubBlock ((size_t) offset, (size_t) chunk);
+            monoBassLowpass.process (juce::dsp::ProcessContextReplacing<float> (lowBlock));
+            monoBassHighpass.process (juce::dsp::ProcessContextReplacing<float> (highBlock));
+
+            for (int i = 0; i < chunk; ++i)
             {
-                const auto monoSum = 0.5f * (b.getSample (0, i) + b.getSample (1, i)
-                                              + lowBandScratch.getSample (0, i) + lowBandScratch.getSample (1, i));
-                b.setSample (0, i, monoSum);
-                b.setSample (1, i, monoSum);
-            }
-            else
-            {
-                const auto highMid = 0.5f * (b.getSample (0, i) + b.getSample (1, i));
-                const auto highSide = 0.5f * (b.getSample (0, i) - b.getSample (1, i)) * width;
-                const auto lowMono = 0.5f * (lowBandScratch.getSample (0, i) + lowBandScratch.getSample (1, i));
-                b.setSample (0, i, lowMono + highMid + highSide);
-                b.setSample (1, i, lowMono + highMid - highSide);
+                const int sampleIndex = offset + i;
+                const auto width = smoothedMasterWidth.getNextValue();
+                if (width <= 0.0001f)
+                {
+                    const auto monoSum = 0.5f * (b.getSample (0, sampleIndex) + b.getSample (1, sampleIndex)
+                                                  + lowBandScratch.getSample (0, i) + lowBandScratch.getSample (1, i));
+                    b.setSample (0, sampleIndex, monoSum);
+                    b.setSample (1, sampleIndex, monoSum);
+                }
+                else
+                {
+                    const auto highMid = 0.5f * (b.getSample (0, sampleIndex) + b.getSample (1, sampleIndex));
+                    const auto highSide = 0.5f * (b.getSample (0, sampleIndex) - b.getSample (1, sampleIndex)) * width;
+                    const auto lowMono = 0.5f * (lowBandScratch.getSample (0, i) + lowBandScratch.getSample (1, i));
+                    b.setSample (0, sampleIndex, lowMono + highMid + highSide);
+                    b.setSample (1, sampleIndex, lowMono + highMid - highSide);
+                }
             }
         }
     }
@@ -468,13 +495,18 @@ void HybridWavetableAudioProcessor::processEffects (juce::AudioBuffer<float>& bu
     smoothedReverbMix.setTargetValue (juce::jlimit (0.0f, 1.0f,
                                                     parameters.getRawParameterValue ("reverbMix")->load()));
     float reverbMix = 0.0f;
+    DelayMixGains cachedDelayGains = calculateDelayMixGains (
+        juce::jlimit (0.0f, 1.0f, smoothedDelayMix.getCurrentValue()));
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
         const float delaySamplesExact = (float) (smoothedDelayTime.getNextValue() * currentSampleRate);
         const float feedback = juce::jlimit (0.0f, 0.9f, smoothedDelayFeedback.getNextValue());
+        const bool mixSmoothing = smoothedDelayMix.isSmoothing();
         const float mix = juce::jlimit (0.0f, 1.0f, smoothedDelayMix.getNextValue());
         reverbMix = juce::jlimit (0.0f, 1.0f, smoothedReverbMix.getNextValue());
-        const auto gains = calculateDelayMixGains (mix);
+        if (mixSmoothing)
+            cachedDelayGains = calculateDelayMixGains (mix);
+        const auto gains = cachedDelayGains;
         for (int channel = 0; channel < channels; ++channel)
         {
             const float dry = buffer.getSample (channel, sample);
@@ -486,7 +518,7 @@ void HybridWavetableAudioProcessor::processEffects (juce::AudioBuffer<float>& bu
 
     if (channels == 2)
     {
-        juce::dsp::Reverb::Parameters settings;
+        FdnReverb::Parameters settings;
         settings.roomSize = juce::jlimit (0.0f, 1.0f, parameters.getRawParameterValue ("reverbSize")->load());
         settings.damping = juce::jlimit (0.0f, 1.0f, parameters.getRawParameterValue ("reverbDamping")->load());
         settings.wetLevel = reverbMix;
@@ -500,7 +532,8 @@ void HybridWavetableAudioProcessor::processEffects (juce::AudioBuffer<float>& bu
 
 double HybridWavetableAudioProcessor::getTailLengthSeconds() const
 {
-    return 4.5;
+    // FDN reverb reaches a 6 s RT60 at full room size, plus the 1.5 s delay.
+    return 8.0;
 }
 
 
@@ -834,6 +867,10 @@ void HybridWavetableAudioProcessor::applyFactoryPreset (int index)
 {
     if (index < 0 || index >= factoryPresetCount)
         return;
+
+    for (auto* param : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+            ranged->setValueNotifyingHost (ranged->getDefaultValue());
 
     const auto& preset = getFactoryPresets()[(size_t) index];
     const auto setParameter = [this] (const char* id, float value)
