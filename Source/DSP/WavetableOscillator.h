@@ -63,6 +63,7 @@ public:
     float process (const WavetableData& table) noexcept;
     void reset() noexcept { phase = 0.0f; }
     void setPhase (float p) noexcept { phase = juce::jlimit (0.0f, 1.0f, p); }
+    float getPhase() const noexcept { return phase; }
 private:
     double sampleRate = 44100.0;
     float phase = 0.0f, increment = 0.0f, position = 0.0f;

@@ -32,11 +32,10 @@
 // not multiply the peaking. At a single pole there is nothing to resonate, which
 // the 6 dB/oct label admits instead of promising a filter that cannot ring.
 //
-// The band-pass mode keeps the same pole count as the label but splits it into
-// two equal skirts: a cascade of one-pole high-pass sections into the same
-// number of one-pole low-pass sections. Splitting avoids the asymmetric skirt a
-// "band-pass tap then low-pass" cascade produces, and it is why the band-pass
-// mode ignores resonance: there is no first section to damp.
+// The band-pass mode uses the TPT state-variable band-pass tap for slopes 1..3
+// so the resonance control peaks the centre frequency (|H_bp(j*w0)| = Q) just
+// as it does for low-pass and high-pass. Slope 0 remains a gentle non-resonant
+// 1-pole high-pass/low-pass pair (6 dB/oct per skirt).
 //
 // Drive. `filterDrive` used to be a linear pre-gain in the voice
 // (Decibels::decibelsToGain) with the soft clip sitting after the whole filter,
@@ -72,7 +71,7 @@ public:
 
     // Poles per skirt for the band-pass split, and therefore the number of
     // one-pole sections that mode needs on each side.
-    static constexpr int maximumPolesPerSide = 4;
+    static constexpr int maximumPolesPerSide = 2;
 
     // Drive mapping. `driveRangeDecibels` is the parameter value that reaches
     // `maximumDriveDepth`; `driveReferenceLevel` is the amplitude the makeup
@@ -96,9 +95,8 @@ public:
         svf1.reset();
         svf2.reset();
         driveNode.reset();
-        for (auto& pole : highPassPoles) pole.reset();
         for (auto& pole : lowPassPoles)  pole.reset();
-        bandPassMakeup = 1.0;
+        resonanceQ = 0.5;
         driveDepth = 0.0;
         driveMakeup = 1.0;
         preGain = 1.0;
@@ -115,6 +113,7 @@ public:
         const double g = std::tan (juce::MathConstants<double>::pi
                                    * std::min (cutoffHz, 0.49 * sampleRate) / sampleRate);
         const double q = std::max (0.05, resonance);
+        resonanceQ = q;
 
         svf1.g = g;
         svf1.R = 1.0 / (2.0 * q);
@@ -123,12 +122,7 @@ public:
         svf2.g = g;
         svf2.R = 1.0 / (2.0 * juce::MathConstants<double>::sqrt2);
 
-        for (auto& pole : highPassPoles) pole.g = g;
         for (auto& pole : lowPassPoles)  pole.g = g;
-
-        // Each high-pass/low-pass pole pair loses 6 dB at the corner, so the
-        // split band-pass is normalised back to roughly unity at its centre.
-        bandPassMakeup = std::exp2 ((double) (slope + 1));
 
         // Negative drive stays a plain gain, so the attenuation half of the
         // range keeps the behaviour it always had; from 0 dB up the clipper
@@ -138,6 +132,24 @@ public:
                      * juce::jlimit (0.0, 1.0, driveDecibels / driveRangeDecibels);
         const double argument = driveDepth * driveReferenceLevel;
         driveMakeup = driveDepth <= 0.0 ? 1.0 : argument / std::tanh (argument);
+    }
+
+    // Copies already-computed per-sample coefficients to the paired stereo
+    // channel so right-channel filtering does not repeat tan/pow/tanh.
+    void copyParamsFrom (const SlopeFilter& other) noexcept
+    {
+        slope = other.slope;
+        type = other.type;
+        svf1.g = other.svf1.g;
+        svf1.R = other.svf1.R;
+        svf2.g = other.svf2.g;
+        svf2.R = other.svf2.R;
+        for (size_t i = 0; i < lowPassPoles.size(); ++i)
+            lowPassPoles[i].g = other.lowPassPoles[i].g;
+        resonanceQ = other.resonanceQ;
+        driveDepth = other.driveDepth;
+        driveMakeup = other.driveMakeup;
+        preGain = other.preGain;
     }
 
     float process (float input) noexcept
@@ -175,19 +187,19 @@ private:
             }
             case 1:
             {
-                const auto out = svf1.process (x);
+                const auto out = processResonantSvf (x);
                 return type == Type::highpass ? out.hp : out.lp;
             }
             case 2:
             {
-                const auto out = svf1.process (x);
+                const auto out = processResonantSvf (x);
                 const double section = type == Type::highpass ? out.hp : out.lp;
                 const double low = lowPassPoles[0].process (section);
                 return type == Type::highpass ? section - low : low;
             }
             default:
             {
-                const auto first = svf1.process (x);
+                const auto first = processResonantSvf (x);
                 const auto second = svf2.process (type == Type::highpass ? first.hp : first.lp);
                 return type == Type::highpass ? second.hp : second.lp;
             }
@@ -196,21 +208,46 @@ private:
 
     double processBandPass (double x) noexcept
     {
-        const int polesPerSide = juce::jlimit (1, maximumPolesPerSide, slope + 1);
-        double y = x;
-        for (int i = 0; i < polesPerSide; ++i)
-            y -= highPassPoles[(size_t) i].process (y);
-        for (int i = 0; i < polesPerSide; ++i)
-            y = lowPassPoles[(size_t) i].process (y);
-        return y * bandPassMakeup;
+        switch (slope)
+        {
+            case 0:
+            {
+                const double hp = x - lowPassPoles[0].process (x);
+                return lowPassPoles[1].process (hp) * 2.0;
+            }
+            case 1:
+                return processResonantSvf (x).bp;
+            case 2:
+            {
+                const double bp = processResonantSvf (x).bp;
+                const double hp = bp - lowPassPoles[0].process (bp);
+                return lowPassPoles[1].process (hp) * 2.0;
+            }
+            default:
+            {
+                const double bp = processResonantSvf (x).bp;
+                return svf2.process (bp).bp * juce::MathConstants<double>::sqrt2;
+            }
+        }
+    }
+
+    inline eon::SvfTPT::Out processResonantSvf (double x) noexcept
+    {
+        const auto out = svf1.process (x);
+        if (driveDepth >= minimumActiveDriveDepth && resonanceQ > 1.5)
+        {
+            constexpr double loopCeiling = 4.0;
+            svf1.s1 = loopCeiling * std::tanh (svf1.s1 / loopCeiling);
+        }
+        return out;
     }
 
     eon::SvfTPT svf1, svf2;
     eon::ADAA1 driveNode;
-    std::array<eon::OnePoleTPT, maximumPolesPerSide> highPassPoles, lowPassPoles;
+    std::array<eon::OnePoleTPT, maximumPolesPerSide> lowPassPoles;
     int slope = 1;
     Type type = Type::lowpass;
-    double bandPassMakeup = 1.0;
+    double resonanceQ = 0.5;
     double driveDepth = 0.0;
     double driveMakeup = 1.0;
     double preGain = 1.0;

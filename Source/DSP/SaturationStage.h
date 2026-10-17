@@ -69,6 +69,8 @@ public:
         resetNonlinearState();
         padDelay.fill ({ 0.0f, 0.0f });
         padHead = 0;
+        dryDelay.fill ({ 0.0f, 0.0f });
+        dryHead = 0;
     }
 
     int getLatencySamples() const noexcept { return reportedLatencySamples; }
@@ -98,11 +100,23 @@ public:
             resetNonlinearState();
             bypassActive = true;
         }
-        delayOutput (left, right, numSamples, reportedLatencySamples);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float inL = left[i];
+            const float inR = right != nullptr ? right[i] : 0.0f;
+            left[i] = dryDelay[(size_t) dryHead].first;
+            if (right != nullptr)
+                right[i] = dryDelay[(size_t) dryHead].second;
+            dryDelay[(size_t) dryHead] = { inL, inR };
+            dryHead = (dryHead + 1) % reportedLatencySamples;
+        }
     }
 
     // In place, over the first numSamples of each channel. right may be null.
-    void process (float* left, float* right, int numSamples) noexcept
+    // startWetMix/endWetMix crossfade against the latency-aligned dry delay when
+    // saturation crosses near zero, preventing a step jump or FIR reset hole.
+    void process (float* left, float* right, int numSamples,
+                  float startWetMix = 1.0f, float endWetMix = 1.0f) noexcept
     {
         if (left == nullptr || numSamples <= 0)
             return;
@@ -110,6 +124,19 @@ public:
         {
             resetNonlinearState();
             bypassActive = false;
+        }
+
+        std::array<std::pair<float, float>, 512> dryAligned {};
+        const bool needDryBlend = (startWetMix < 0.9999f || endWetMix < 0.9999f)
+                                  && numSamples <= (int) dryAligned.size();
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float inL = left[i];
+            const float inR = right != nullptr ? right[i] : 0.0f;
+            if (needDryBlend)
+                dryAligned[(size_t) i] = dryDelay[(size_t) dryHead];
+            dryDelay[(size_t) dryHead] = { inL, inR };
+            dryHead = (dryHead + 1) % reportedLatencySamples;
         }
 
         const int stages = (quality == Quality::high) ? 2 : 1;
@@ -151,6 +178,19 @@ public:
 
         const int tierLatency = (stages == 2) ? 47 : 35;
         delayOutput (left, right, numSamples, reportedLatencySamples - tierLatency);
+
+        if (needDryBlend)
+        {
+            const float invCount = numSamples > 1 ? 1.0f / (float) (numSamples - 1) : 0.0f;
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const float mix = juce::jlimit (0.0f, 1.0f,
+                                                startWetMix + (endWetMix - startWetMix) * (float) i * invCount);
+                left[i] = dryAligned[(size_t) i].first + mix * (left[i] - dryAligned[(size_t) i].first);
+                if (right != nullptr)
+                    right[i] = dryAligned[(size_t) i].second + mix * (right[i] - dryAligned[(size_t) i].second);
+            }
+        }
     }
 
 private:
@@ -204,6 +244,8 @@ private:
     std::vector<float> leftScratch, rightScratch;
     std::array<std::pair<float, float>, reportedLatencySamples> padDelay;
     int padHead = 0;
+    std::array<std::pair<float, float>, reportedLatencySamples> dryDelay;
+    int dryHead = 0;
     int maximumBlockSizeInternal = 1;
     Quality quality = Quality::normal;
     bool bypassActive = false;

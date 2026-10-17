@@ -27,12 +27,19 @@ void OscillatorUnisonBank::prepare (double sampleRate) noexcept
 {
     for (auto& oscillator : oscillators)
         oscillator.prepare (sampleRate);
+    for (auto& oscillator : previousOscillators)
+        oscillator.prepare (sampleRate);
+    unisonFadeLength = juce::jmax (1, (int) (0.005 * sampleRate));
+    unisonFadeSamplesRemaining = 0;
+    cachedCount = -1;
 }
 
 void OscillatorUnisonBank::resetPhases() noexcept
 {
     for (auto& oscillator : oscillators)
         oscillator.reset();
+    unisonFadeSamplesRemaining = 0;
+    cachedCount = -1;
 }
 
 void OscillatorUnisonBank::setRandomPhases (RealtimeRandom& random, float amount) noexcept
@@ -40,6 +47,8 @@ void OscillatorUnisonBank::setRandomPhases (RealtimeRandom& random, float amount
     const auto normalizedAmount = juce::jlimit (0.0f, 1.0f, amount);
     for (auto& oscillator : oscillators)
         oscillator.setPhase (random.nextUnitFloat() * normalizedAmount);
+    unisonFadeSamplesRemaining = 0;
+    cachedCount = -1;
 }
 
 void OscillatorUnisonBank::processStereo (const WavetableData& table, int count, float frequency,
@@ -55,6 +64,17 @@ void OscillatorUnisonBank::processStereo (const WavetableData& table, int count,
     // when one of them actually moved instead of on every audio sample.
     if (count != cachedCount || detune != cachedDetuneCents || spread != cachedStereoSpread)
     {
+        if (cachedCount > 0 && active != cachedCount)
+        {
+            previousOscillators = oscillators;
+            previousLanes = cachedLanes;
+            previousCount = juce::jlimit (1, 8, cachedCount);
+            unisonFadeSamplesRemaining = unisonFadeLength;
+            const float basePhase = oscillators[0].getPhase();
+            for (int index = previousCount; index < active; ++index)
+                oscillators[(size_t) index].setPhase (
+                    std::fmod (basePhase + (float) index * 0.61803398875f, 1.0f));
+        }
         cachedLanes = makeUnisonLayout (active, detune, spread);
         cachedCount = count;
         cachedDetuneCents = detune;
@@ -69,5 +89,23 @@ void OscillatorUnisonBank::processStereo (const WavetableData& table, int count,
         const auto value = oscillator.process (table) * lane.gain;
         left += value * lane.leftGain;
         right += value * lane.rightGain;
+    }
+    if (unisonFadeSamplesRemaining > 0)
+    {
+        float prevLeft = 0.0f, prevRight = 0.0f;
+        for (int index = 0; index < previousCount; ++index)
+        {
+            const auto& lane = previousLanes[(size_t) index];
+            auto& oscillator = previousOscillators[(size_t) index];
+            oscillator.setFrequency (frequency * lane.frequencyRatio);
+            oscillator.setPosition (position);
+            const auto value = oscillator.process (table) * lane.gain;
+            prevLeft += value * lane.leftGain;
+            prevRight += value * lane.rightGain;
+        }
+        const float t = 1.0f - (float) unisonFadeSamplesRemaining / (float) unisonFadeLength;
+        left = prevLeft + (left - prevLeft) * t;
+        right = prevRight + (right - prevRight) * t;
+        --unisonFadeSamplesRemaining;
     }
 }
