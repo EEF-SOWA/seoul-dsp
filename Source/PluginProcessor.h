@@ -96,6 +96,11 @@ private:
     juce::MidiBuffer arpeggiatedMidi;
     std::array<std::atomic<int>, 128> midiCCAssignments;
     std::atomic<int> midiLearnTarget { -1 };
+    // Legato glide state: the MIDI scan writes it before the synth runs and a
+    // starting voice reads it once in startNote.
+    std::atomic<float> glideFromHz { 0.0f };
+    int heldNotesForGlide = 0;
+    float lastNoteHzForGlide = 0.0f;
     // Presentation-only editor selection; never read from the audio thread.
     std::atomic<int> uiType { 0 };
     double currentSampleRate = 44100.0;

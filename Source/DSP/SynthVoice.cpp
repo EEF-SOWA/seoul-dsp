@@ -3,6 +3,33 @@
 
 #include <cstring>
 
+namespace
+{
+// Phase-addressed modulation shapes, all zero-start and bounded to [-1, 1].
+// S&H (4) ignores the phase; its held value is passed by the caller.
+float lfoShapeValue (int shape, float phase, float sampleHold) noexcept
+{
+    switch (shape)
+    {
+        case 1: // Triangle: 0 -> 1 -> 0 -> -1
+            return phase < 0.25f ? 4.0f * phase
+                 : phase < 0.75f ? 2.0f - 4.0f * phase
+                                 : 4.0f * phase - 4.0f;
+        case 2: // Saw, rising from 0 after the half-cycle wrap
+        {
+            const float p = phase < 0.5f ? phase + 0.5f : phase - 0.5f;
+            return 2.0f * p - 1.0f;
+        }
+        case 3: // Square
+            return phase < 0.5f ? 1.0f : -1.0f;
+        case 4: // Sample & hold
+            return sampleHold;
+        default:
+            return juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * phase);
+    }
+}
+}
+
 namespace SeoulDSPQuality
 {
 float filterEnvelopeCutoff (float baseCutoffHz, float envelopeAmount,
@@ -33,14 +60,20 @@ float filterResonanceQ (float parameter) noexcept
 }
 
 SynthVoice::SynthVoice (juce::AudioProcessorValueTreeState& p, std::uint32_t deterministicSeed)
-    : params (p), random (deterministicSeed)
+    : params (p), random (deterministicSeed),
+      analogRandom (deterministicSeed ^ 0x9e3779b9u)
 {
+    // +-4 cents is the range analog polys sit in; drawn from a separate stream
+    // so the note-shape/random-phase sequence is unchanged by this knob.
+    analogCents = (analogRandom.nextUnitFloat() * 2.0f - 1.0f) * 4.0f;
 }
 
-void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const WavetableData*>* wt)
+void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const WavetableData*>* wt,
+                          const std::atomic<float>* glideFromHz)
 {
     sampleRate = sr;
     tableSource = wt;
+    glideFromHzSource = glideFromHz;
     osc1Bank.prepare (sr); osc2Bank.prepare (sr); osc3Bank.prepare (sr);
     voiceFilterLeft.reset();
     voiceFilterRight.reset();
@@ -97,6 +130,7 @@ void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const Wave
              "filterDrive", "saturation", "saturationQuality", "filterEnvAmount",
              "lfo1Rate", "lfo1Depth", "lfo1Destination", "lfo2Rate", "lfo2Depth", "lfo2Destination",
              "driftRate", "driftDepth", "randomPhase",
+             "velocitySense", "lfo1Shape", "lfo2Shape", "glideTime",
              "ampAttack", "ampDecay", "ampSustain", "ampRelease",
              "filterAttack", "filterDecay", "filterSustain", "filterRelease" })
         paramCache.emplace (id, params.getRawParameterValue (id));
@@ -115,8 +149,33 @@ void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::Synthesise
     const bool wasIdle = ! ampEnv.isActive();
     midiNote = midiNoteNumber;
     noteHz = juce::MidiMessage::getMidiNoteInHertz (midiNoteNumber);
-    level = velocity; releasing = false;
+    releasing = false;
     auto value = [this] (const char* id, float fallback) { if (auto* p = param (id)) return p->load(); return fallback; };
+    // Sense 1 is the historical mapping; 0 makes level velocity-independent.
+    const float sense = juce::jlimit (0.0f, 1.0f, value ("velocitySense", 1.0f));
+    level = (1.0f - sense) + sense * velocity;
+    // Legato glide starts from the previously held pitch. glideTime 0 (the
+    // default) leaves glideRatio at exactly 1, so the render is unchanged.
+    glideRatio = 1.0f;
+    glideCoefficient = 0.0f;
+    const float glideSeconds = juce::jlimit (0.0f, 2.0f, value ("glideTime", 0.0f));
+    const float fromHz = glideFromHzSource != nullptr
+                             ? glideFromHzSource->load (std::memory_order_relaxed)
+                             : 0.0f;
+    if (glideSeconds > 0.0f && fromHz > 0.0f && fromHz != noteHz)
+    {
+        glideRatio = fromHz / noteHz;
+        glideCoefficient = 1.0f - std::exp (-1.0f / (glideSeconds * (float) sampleRate));
+    }
+    // A new note adopts the requested shapes immediately; a change while the
+    // note is held waits for the next cycle boundary in renderNextBlock.
+    lfo1Shape = juce::jlimit (0, 4, (int) value ("lfo1Shape", 0.0f));
+    lfo2Shape = juce::jlimit (0, 4, (int) value ("lfo2Shape", 0.0f));
+    lfo1ShapePending = lfo2ShapePending = -1;
+    lfo1SampleHold = lfo1Shape == 4 ? random.nextUnitFloat() * 2.0f - 1.0f : 0.0f;
+    lfo2SampleHold = lfo2Shape == 4 ? random.nextUnitFloat() * 2.0f - 1.0f : 0.0f;
+    analogAmount = juce::jlimit (0.0f, 1.0f, value ("analog", 0.0f));
+    analogPitchSemitones = analogAmount * analogCents * 0.01f;
     if (wasIdle)
     {
         voiceFilterLeft.reset();
@@ -262,6 +321,12 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     const bool lfo2Active = lfo2DepthValue > 0.0001f;
     const float lfo1Increment = lfo1Rate->load() / (float) sampleRate;
     const float lfo2Increment = lfo2Rate->load() / (float) sampleRate;
+    // Shape changes land on the next cycle boundary (or pending < 0 when the
+    // request returns to the running shape before that boundary).
+    const int requestedShape1 = (int) param ("lfo1Shape")->load();
+    const int requestedShape2 = (int) param ("lfo2Shape")->load();
+    lfo1ShapePending = requestedShape1 != lfo1Shape ? requestedShape1 : -1;
+    lfo2ShapePending = requestedShape2 != lfo2Shape ? requestedShape2 : -1;
     const float driftIncrement = driftRateHz / (float) sampleRate;
     const float osc1SpreadValue = -osc1Spread->load();
     const float osc2SpreadValue = osc2Spread->load();
@@ -290,7 +355,21 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         // 작업 3: Drift LFO advance
         driftPhase += driftIncrement;
         driftPhase -= std::floor (driftPhase);
-        const float driftMod = driftDepthValue > 0.0f ? juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * driftPhase) * driftDepthValue * 0.02f : 0.0f;  // ±2%
+        float driftMod = driftDepthValue > 0.0f
+                             ? juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * driftPhase) * driftDepthValue * 0.02f
+                             : 0.0f;  // ±2%
+        if (analogAmount > 0.0f)
+        {
+            // Three incommensurate rates (x1.618 and x0.5) so the wander never
+            // settles into an audible vibrato cycle.
+            driftPhaseB += driftIncrement * 1.618034f;
+            driftPhaseC += driftIncrement * 0.5f;
+            driftPhaseB -= std::floor (driftPhaseB);
+            driftPhaseC -= std::floor (driftPhaseC);
+            driftMod = 0.5f * (driftMod
+                               + juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * driftPhaseB) * driftDepthValue * 0.02f
+                               + juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * driftPhaseC) * driftDepthValue * 0.02f);
+        }
         
         // Advance smoothed parameter values
         const float cutoffHz = smoothedCutoff.getNextValue();
@@ -307,13 +386,24 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         const float wavetable3 = smoothedWavetable3.getNextValue();
         const float filterEnvAmount = smoothedFilterEnvAmount.getNextValue();
         
-        const float lfo1 = lfo1Active ? juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * lfo1Phase) : 0.0f;
-        const float lfo2 = lfo2Active ? juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * lfo2Phase) : 0.0f;
+        const float lfo1 = lfo1Active ? lfoShapeValue (lfo1Shape, lfo1Phase, lfo1SampleHold) : 0.0f;
+        const float lfo2 = lfo2Active ? lfoShapeValue (lfo2Shape, lfo2Phase, lfo2SampleHold) : 0.0f;
         lfo1Phase += lfo1Increment;
         lfo2Phase += lfo2Increment;
-        lfo1Phase -= std::floor (lfo1Phase);
-        lfo2Phase -= std::floor (lfo2Phase);
-        float pitchSemitones = smoothedPitchBend.getNextValue() + driftMod * 12.0f;
+        if (lfo1Phase >= 1.0f)
+        {
+            lfo1Phase -= std::floor (lfo1Phase);
+            if (lfo1ShapePending >= 0) { lfo1Shape = lfo1ShapePending; lfo1ShapePending = -1; }
+            if (lfo1Shape == 4) lfo1SampleHold = random.nextUnitFloat() * 2.0f - 1.0f;
+        }
+        if (lfo2Phase >= 1.0f)
+        {
+            lfo2Phase -= std::floor (lfo2Phase);
+            if (lfo2ShapePending >= 0) { lfo2Shape = lfo2ShapePending; lfo2ShapePending = -1; }
+            if (lfo2Shape == 4) lfo2SampleHold = random.nextUnitFloat() * 2.0f - 1.0f;
+        }
+        float pitchSemitones = smoothedPitchBend.getNextValue() + driftMod * 12.0f
+                             + analogPitchSemitones;
         float lfoCutoffOctaves = 0.0f;
         float wavetableMod = 0.0f;
         const auto applyLfo = [&] (float value, float depth, int destination)
@@ -328,7 +418,12 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         };
         applyLfo (lfo1, lfo1DepthValue, lfo1Target);
         applyLfo (lfo2, lfo2DepthValue, lfo2Target);
-        const float pitchRatio = ratioForSemitones (pitchSemitones);
+        if (glideCoefficient > 0.0f)
+        {
+            glideRatio += (1.0f - glideRatio) * glideCoefficient;
+            if (std::abs (glideRatio - 1.0f) < 1.0e-4f) { glideRatio = 1.0f; glideCoefficient = 0.0f; }
+        }
+        const float pitchRatio = ratioForSemitones (pitchSemitones) * glideRatio;
         const float env = ampEnv.getNextSample();
         const float fenv = filterEnv.getNextSample();
         if (filterCoefficientCountdown <= 0)

@@ -54,7 +54,8 @@ public:
     void stopNote (float, bool allowTailOff) override;
     void pitchWheelMoved (int wheelValue) override;
     void controllerMoved (int, int) override {}
-    void prepare (double sampleRate, int blockSize, const std::atomic<const WavetableData*>* wavetable);
+    void prepare (double sampleRate, int blockSize, const std::atomic<const WavetableData*>* wavetable,
+                  const std::atomic<float>* glideFromHz = nullptr);
     void renderNextBlock (juce::AudioBuffer<float>&, int startSample, int numSamples) override;
     int getSaturationLatencySamples() const noexcept { return saturationStage.getLatencySamples(); }
 private:
@@ -98,6 +99,23 @@ private:
     bool releasing = false;
     const std::atomic<const WavetableData*>* tableSource = nullptr;
     float lfo1Phase = 0.0f, lfo2Phase = 0.0f;
+    // LFO shapes (0 Sine, 1 Triangle, 2 Saw, 3 Square, 4 S&H). A requested
+    // change waits for the next cycle boundary so the modulation never steps
+    // mid-cycle; S&H draws one value per cycle from the voice's seeded RNG.
+    int lfo1Shape = 0, lfo2Shape = 0;
+    int lfo1ShapePending = -1, lfo2ShapePending = -1;
+    float lfo1SampleHold = 0.0f, lfo2SampleHold = 0.0f;
+    // Legato glide: the multiplier decays toward 1 so the new note starts at
+    // the previously held pitch and slides in over glideTime seconds.
+    const std::atomic<float>* glideFromHzSource = nullptr;
+    float glideRatio = 1.0f, glideCoefficient = 0.0f;
+    // Analog character: a fixed per-voice pitch error drawn once at
+    // construction (so a note replays identically) and a three-sine
+    // incommensurate drift that replaces the single periodic sine.
+    RealtimeRandom analogRandom { 1u };
+    float analogCents = 0.0f;
+    float analogAmount = 0.0f, analogPitchSemitones = 0.0f;
+    float driftPhaseB = 0.0f, driftPhaseC = 0.0f;
     // Parameter pointer cache: getRawParameterValue walks the APVTS map on
     // every call, and renderNextBlock reads ~40 ids per block per voice.
     // Filled in prepare() (non-realtime). RT lookups are pointer-identity
