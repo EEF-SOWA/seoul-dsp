@@ -1135,5 +1135,124 @@ int main()
         test.expect (finite, "analog drift renders finite output");
     }
 
+    // A live wavetable edit must reach a note that is already held: the mip row
+    // cache has to notice that the published table changed.
+    {
+        audioquality::AudioQualityFixture fixture;
+        fixture.id = "live-wavetable-publish";
+        fixture.durationSeconds = 1.0;
+        fixture.tailSeconds = 0.0;
+        fixture.midi = { { juce::MidiMessage::noteOn (1, 60, 0.8f), 0 } };
+        const int publishBlock = (int) (0.4 * 48000.0 / (double) fixture.blockSize);
+        const auto rendered = audioquality::OfflineRenderer::render (fixture,
+            [] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("osc1Pos", 0.0f);
+                set ("osc1Unison", 1.0f);
+                set ("cutoff", 20000.0f);
+                set ("resonance", 0.1f);
+                set ("filterEnvAmount", 0.0f);
+                set ("saturation", 0.0f);
+                set ("driftDepth", 0.0f);
+                set ("lfo1Depth", 0.0f);
+                set ("lfo2Depth", 0.0f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", 0.0f);
+                set ("output", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.001f);
+                set ("ampSustain", 1.0f);
+            },
+            [publishBlock] (auto& processor, int blockIndex)
+            {
+                if (blockIndex != publishBlock)
+                    return;
+                for (auto& sample : processor.wavetable.frames[0])
+                    sample = 0.0f;
+                processor.wavetable.regenerateMipsForFrame (0);
+                processor.publishWavetable();
+            });
+        const auto rmsOf = [&rendered] (double fromSeconds, double toSeconds)
+        {
+            const int first = (int) (fromSeconds * 48000.0);
+            const int last = (int) (toSeconds * 48000.0);
+            double sum = 0.0;
+            for (int i = first; i < last; ++i)
+            {
+                const double s = rendered.getSample (0, i);
+                sum += s * s;
+            }
+            return std::sqrt (sum / (double) juce::jmax (1, last - first));
+        };
+        const double before = rmsOf (0.2, 0.38);
+        const double after = rmsOf (0.5, 0.9);
+        std::printf ("  live wavetable publish: rms before %.4f | after %.6f\n", before, after);
+        test.expect (before > 0.02, "the held note sounds before the edit");
+        test.expect (after < 0.1 * before, "a held note follows a live wavetable edit");
+    }
+
+    // Two note-ons in one block have no unambiguous glide source, so the block
+    // must render exactly like glideTime 0 (no voice borrows a neighbour's
+    // pitch).
+    {
+        const auto renderDoubleOnset = [] (float glideSeconds)
+        {
+            audioquality::AudioQualityFixture fixture;
+            fixture.id = "glide-double-onset";
+            fixture.durationSeconds = 0.6;
+            fixture.tailSeconds = 0.0;
+            const int onset = (int) (0.3 * fixture.sampleRate);
+            fixture.midi = { { juce::MidiMessage::noteOn (1, 60, 0.8f), 0 },
+                             { juce::MidiMessage::noteOn (1, 67, 0.8f), onset },
+                             { juce::MidiMessage::noteOn (1, 64, 0.8f), onset } };
+            return audioquality::OfflineRenderer::render (fixture, [glideSeconds] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("osc1Pos", 0.0f);
+                set ("osc1Unison", 1.0f);
+                set ("cutoff", 20000.0f);
+                set ("resonance", 0.1f);
+                set ("filterEnvAmount", 0.0f);
+                set ("saturation", 0.0f);
+                set ("driftDepth", 0.0f);
+                set ("lfo1Depth", 0.0f);
+                set ("lfo2Depth", 0.0f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", 0.0f);
+                set ("output", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.02f);
+                set ("ampSustain", 0.0f);
+                set ("ampRelease", 0.01f);
+                set ("filterAttack", 0.001f);
+                set ("filterDecay", 0.02f);
+                set ("filterSustain", 0.0f);
+                set ("filterRelease", 0.01f);
+                set ("glideTime", glideSeconds);
+            });
+        };
+        const auto withGlide = renderDoubleOnset (0.25f);
+        const auto straight = renderDoubleOnset (0.0f);
+        const auto difference = maximumDifference (withGlide, straight);
+        std::printf ("  glide double onset diff: %.6f\n", difference);
+        test.expect (difference == 0.0f,
+                     "two note-ons in one block do not borrow a glide");
+    }
+
     return test.result();
 }
