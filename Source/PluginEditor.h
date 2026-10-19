@@ -174,14 +174,20 @@ private:
    juce::ComboBox midiLearnParameter, factoryPresetMenu, uiBankMenu, uiTypeMenu;
    FineSlider osc1, osc2, osc3, cutoff, resonance, drive, saturation, filterEnvAmount, output;
    FineSlider osc1Detune, osc2Detune, osc3Detune, unisonKeyTrack;
+   // Track A/B performance controls: velocity response, legato glide and the
+   // analog character switch, plus the two LFO waveform choices.
+   FineSlider velocitySense, glideTime, analog;
+   juce::ComboBox lfo1Shape, lfo2Shape;
    std::array<FineSlider, 8> envelopeSliders;
 juce::ComboBox filterType, slope;
 juce::Label title, signatureLabel, wavetableSection, oscillatorSection, filterSection, envelopeSection, factoryPresetLabel, uiTypeLabel;
 juce::Label midiLearnLabel, filterTypeLabel, slopeLabel;
 std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a1, a2, a3, ac, ar, ad, as, afe, ao;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> ad1, ad2, ad3, akt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> avs, agl, aan;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 8> envelopeAttachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> at, asl;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> alfo1, alfo2;
     WavetableEditorComponent wavetableEditor;
     OutputMeterComponent outputMeter;
 

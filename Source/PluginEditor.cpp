@@ -553,11 +553,19 @@ HybridWavetableAudioProcessorEditor::HybridWavetableAudioProcessorEditor (Hybrid
     cutoff.setRange (20.0, 20000.0, 1.0); cutoff.setSkewFactorFromMidPoint (1000.0);
     resonance.setRange (0.1, 1.0, 0.001); drive.setRange (-12.0, 24.0, 0.1);
     saturation.setRange (0.0, 1.0, 0.001); filterEnvAmount.setRange (-1.0, 1.0, 0.001); output.setRange (-60.0, 6.0, 0.1);
-    osc1.setName ("Osc 1 Wavetable"); osc2.setName ("Osc 2 Wavetable"); osc3.setName ("Osc 3 Wavetable");
-    osc1Detune.setName ("Osc 1 Detune"); osc2Detune.setName ("Osc 2 Detune"); osc3Detune.setName ("Osc 3 Detune");
+    // Sixteen knobs share the row, so the labels are short enough to read at
+    // the 56 px cell width the minimum editor size gives them.
+    osc1.setName ("Osc 1"); osc2.setName ("Osc 2"); osc3.setName ("Osc 3");
+    osc1Detune.setName ("Detune 1"); osc2Detune.setName ("Detune 2"); osc3Detune.setName ("Detune 3");
     unisonKeyTrack.setName ("Key Track"); cutoff.setName ("Cutoff"); resonance.setName ("Resonance");
     drive.setName ("Filter Drive"); saturation.setName ("Saturation"); filterEnvAmount.setName ("Filter Env"); output.setName ("Output");
-    for (auto* s : { &osc1, &osc2, &osc3, &osc1Detune, &osc2Detune, &osc3Detune, &unisonKeyTrack, &cutoff, &resonance, &drive, &saturation, &filterEnvAmount, &output })
+    velocitySense.setRange (0.0, 1.0, 0.001); glideTime.setRange (0.0, 2.0, 0.001);
+    glideTime.setSkewFactorFromMidPoint (0.2); analog.setRange (0.0, 1.0, 0.001);
+    velocitySense.setName ("Velocity"); glideTime.setName ("Glide"); analog.setName ("Analog");
+    velocitySense.setTooltip ("Velocity sensitivity (0 = fixed level, 1 = fully velocity scaled)");
+    glideTime.setTooltip ("Legato glide time: new notes slide in from the held pitch");
+    analog.setTooltip ("Per-voice pitch variance and aperiodic drift");
+    for (auto* s : { &osc1, &osc2, &osc3, &osc1Detune, &osc2Detune, &osc3Detune, &unisonKeyTrack, &cutoff, &resonance, &drive, &saturation, &filterEnvAmount, &output, &velocitySense, &glideTime, &analog })
     {
         s->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         s->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -571,7 +579,8 @@ HybridWavetableAudioProcessorEditor::HybridWavetableAudioProcessorEditor (Hybrid
         { "osc1Detune", &osc1Detune }, { "osc2Detune", &osc2Detune }, { "osc3Detune", &osc3Detune },
         { "unisonKeyTrack", &unisonKeyTrack }, { "cutoff", &cutoff }, { "resonance", &resonance },
         { "filterDrive", &drive }, { "saturation", &saturation },
-        { "filterEnvAmount", &filterEnvAmount }, { "output", &output } };
+        { "filterEnvAmount", &filterEnvAmount }, { "output", &output },
+        { "velocitySense", &velocitySense }, { "glideTime", &glideTime }, { "analog", &analog } };
     for (const auto& entry : knobParameters)
         if (auto* p = processor.parameters.getParameter (entry.first))
             entry.second->setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()));
@@ -582,6 +591,14 @@ HybridWavetableAudioProcessorEditor::HybridWavetableAudioProcessorEditor (Hybrid
     // Same four labels as the parameter: the combo and the DSP now agree.
     slope.addItemList ({ "6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct" }, 1);
     slope.setTooltip ("Filter slope");
+    // Item text is display-only; the attachment maps indices, so the "L1/L2"
+    // prefix keeps the two shape combos distinguishable in the combo column.
+    lfo1Shape.addItemList ({ "L1 Sine", "L1 Tri", "L1 Saw", "L1 Sqr", "L1 S&H" }, 1);
+    lfo1Shape.setTooltip ("LFO 1 shape");
+    lfo2Shape.addItemList ({ "L2 Sine", "L2 Tri", "L2 Saw", "L2 Sqr", "L2 S&H" }, 1);
+    lfo2Shape.setTooltip ("LFO 2 shape");
+    addAndMakeVisible (lfo1Shape);
+    addAndMakeVisible (lfo2Shape);
     addAndMakeVisible (wavetableEditor);
 
     midiLearnParameter.addItemList (processor.getMidiLearnTargets(), 1);
@@ -727,6 +744,11 @@ HybridWavetableAudioProcessorEditor::HybridWavetableAudioProcessorEditor (Hybrid
     ao = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.parameters, "output", output);
     at = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.parameters, "filterType", filterType);
     asl = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.parameters, "filterSlope", slope);
+    avs = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.parameters, "velocitySense", velocitySense);
+    agl = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.parameters, "glideTime", glideTime);
+    aan = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.parameters, "analog", analog);
+    alfo1 = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.parameters, "lfo1Shape", lfo1Shape);
+    alfo2 = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.parameters, "lfo2Shape", lfo2Shape);
 
     applyUiType (processor.getUiType());
 }
@@ -970,17 +992,22 @@ void HybridWavetableAudioProcessorEditor::resized()
         oscillatorSection.setBounds (rightX + 10, contentTop, controlsWidth - 20, 20);
         filterSection.setBounds (rightX + 10 + (controlsWidth - 20) / 2, contentTop, controlsWidth / 2 - 20, 20);
         const int knobY = contentTop + 24;
-        const int knobWidth = juce::jmax (56, (controlsWidth - 60) / 13);
-        auto placeKnobRow = [knobWidth, rightX] (juce::Slider& s, int index) { s.setBounds (rightX + 20 + index * knobWidth, knobY, knobWidth - 5, 132); };
+        // Sixteen knobs in two rows of eight; the combo column sits beside the
+        // first row so every control stays inside the rail.
+        const int knobWidth = juce::jmax (56, (controlsWidth - 210) / 8);
+        auto placeKnobRow = [knobWidth, rightX, knobY] (juce::Slider& s, int index)
+        { s.setBounds (rightX + 20 + (index % 8) * knobWidth, knobY + (index / 8) * 140, knobWidth - 5, 132); };
         placeKnobRow (osc1, 0); placeKnobRow (osc2, 1); placeKnobRow (osc3, 2);
         placeKnobRow (osc1Detune, 3); placeKnobRow (osc2Detune, 4); placeKnobRow (osc3Detune, 5);
         placeKnobRow (unisonKeyTrack, 6); placeKnobRow (cutoff, 7); placeKnobRow (resonance, 8);
         placeKnobRow (drive, 9); placeKnobRow (saturation, 10); placeKnobRow (filterEnvAmount, 11); placeKnobRow (output, 12);
-        const int filterX = rightX + 20 + 13 * knobWidth + 6;
-        const bool filterFits = filterX + 150 < rightX + controlsWidth;
-        filterType.setBounds (filterFits ? filterX : rightX + 20, knobY + 12, 150, 26);
-        slope.setBounds (filterFits ? filterX : rightX + 20, knobY + 46, 150, 26);
-        const int envY = knobY + 150;
+        placeKnobRow (velocitySense, 13); placeKnobRow (glideTime, 14); placeKnobRow (analog, 15);
+        const int comboX = rightX + 20 + 8 * knobWidth + 6;
+        filterType.setBounds (comboX, knobY + 6, 150, 26);
+        slope.setBounds (comboX, knobY + 34, 150, 26);
+        lfo1Shape.setBounds (comboX, knobY + 62, 150, 26);
+        lfo2Shape.setBounds (comboX, knobY + 90, 150, 26);
+        const int envY = knobY + 290;
         const int envCell = juce::jmax (86, (controlsWidth - 60) / 8);
         for (size_t i = 0; i < envelopeSliders.size(); ++i)
             envelopeSliders[i].setBounds (rightX + 20 + (int) i * envCell, envY, envCell - 5, contentBottom - envY - 6);
@@ -992,16 +1019,19 @@ void HybridWavetableAudioProcessorEditor::resized()
         wavetableEditor.setBounds (20, contentTop, w - 40, halfHeight);
         const int lowerTop = contentTop + halfHeight + 16;
         const int knobY = lowerTop + 20;
-        const int knobWidth = juce::jmax (56, (w - 90) / 13);
+        const int knobWidth = juce::jmax (56, (w - 220) / 16);
         auto placeKnobRow = [knobY, knobWidth, halfHeight] (juce::Slider& s, int index) { s.setBounds (30 + index * knobWidth, knobY, knobWidth - 5, juce::jmin (132, halfHeight - 30)); };
         placeKnobRow (osc1, 0); placeKnobRow (osc2, 1); placeKnobRow (osc3, 2);
         placeKnobRow (osc1Detune, 3); placeKnobRow (osc2Detune, 4); placeKnobRow (osc3Detune, 5);
         placeKnobRow (unisonKeyTrack, 6); placeKnobRow (cutoff, 7); placeKnobRow (resonance, 8);
         placeKnobRow (drive, 9); placeKnobRow (saturation, 10); placeKnobRow (filterEnvAmount, 11); placeKnobRow (output, 12);
-        const int filterX = 30 + 13 * knobWidth + 6;
+        placeKnobRow (velocitySense, 13); placeKnobRow (glideTime, 14); placeKnobRow (analog, 15);
+        const int filterX = 30 + 16 * knobWidth + 6;
         const bool filterFits = filterX + 150 < w - 20;
-        filterType.setBounds (filterFits ? filterX : w - 170, knobY + 12, 150, 26);
-        slope.setBounds (filterFits ? filterX : w - 170, knobY + 46, 150, 26);
+        filterType.setBounds (filterFits ? filterX : w - 170, knobY + 8, 150, 26);
+        slope.setBounds (filterFits ? filterX : w - 170, knobY + 34, 150, 26);
+        lfo1Shape.setBounds (filterFits ? filterX : w - 170, knobY + 60, 150, 26);
+        lfo2Shape.setBounds (filterFits ? filterX : w - 170, knobY + 86, 150, 26);
         oscillatorSection.setBounds (30, lowerTop, 340, 20);
         filterSection.setBounds (w - 380, lowerTop, 350, 20);
         const int envY = knobY + juce::jmin (140, halfHeight - 24);
@@ -1014,16 +1044,19 @@ void HybridWavetableAudioProcessorEditor::resized()
     {
         wavetableEditor.setBounds (20, contentTop, w - 40, contentHeight - 180 - gap);
         const int knobY = contentBottom - 176;
-        const int knobWidth = juce::jmax (54, (w - 100) / 13);
+        const int knobWidth = juce::jmax (54, (w - 210) / 16);
         auto placeKnobRow = [knobY, knobWidth] (juce::Slider& s, int index) { s.setBounds (34 + index * knobWidth, knobY, knobWidth - 5, 128); };
         placeKnobRow (osc1, 0); placeKnobRow (osc2, 1); placeKnobRow (osc3, 2);
         placeKnobRow (osc1Detune, 3); placeKnobRow (osc2Detune, 4); placeKnobRow (osc3Detune, 5);
         placeKnobRow (unisonKeyTrack, 6); placeKnobRow (cutoff, 7); placeKnobRow (resonance, 8);
         placeKnobRow (drive, 9); placeKnobRow (saturation, 10); placeKnobRow (filterEnvAmount, 11); placeKnobRow (output, 12);
-        const int filterX = 34 + 13 * knobWidth + 4;
-        const bool filterFits = filterX + 150 < w - 20;
-        filterType.setBounds (filterFits ? filterX : w - 170, knobY + 8, 150, 26);
-        slope.setBounds (filterFits ? filterX : w - 170, knobY + 42, 150, 26);
+        placeKnobRow (velocitySense, 13); placeKnobRow (glideTime, 14); placeKnobRow (analog, 15);
+        const int filterX = 34 + 16 * knobWidth + 4;
+        const bool filterFits = filterX + 150 <= w - 20;
+        filterType.setBounds (filterFits ? filterX : w - 170, knobY + 6, 150, 26);
+        slope.setBounds (filterFits ? filterX : w - 170, knobY + 32, 150, 26);
+        lfo1Shape.setBounds (filterFits ? filterX : w - 170, knobY + 58, 150, 26);
+        lfo2Shape.setBounds (filterFits ? filterX : w - 170, knobY + 84, 150, 26);
         oscillatorSection.setBounds (34, knobY - 24, 340, 20);
         filterSection.setBounds (w - 380, knobY - 24, 350, 20);
         const int envY = knobY + 128 + 2;
@@ -1039,11 +1072,13 @@ void HybridWavetableAudioProcessorEditor::resized()
         oscillatorSection.setBounds (gridX, contentTop, 290, 20);
         const int cellW = 96;
         const int cellH = 92 - density * 4;
-        const std::array<juce::Slider*, 13> knobs { &osc1, &osc2, &osc3, &osc1Detune, &osc2Detune, &osc3Detune, &unisonKeyTrack, &cutoff, &resonance, &drive, &saturation, &filterEnvAmount, &output };
+        const std::array<juce::Slider*, 16> knobs { &osc1, &osc2, &osc3, &osc1Detune, &osc2Detune, &osc3Detune, &unisonKeyTrack, &cutoff, &resonance, &drive, &saturation, &filterEnvAmount, &output, &velocitySense, &glideTime, &analog };
         for (size_t i = 0; i < knobs.size(); ++i)
             knobs[i]->setBounds (gridX + (int) (i % 3) * cellW, contentTop + 24 + (int) (i / 3) * cellH, cellW - 8, cellH - 6);
-        filterType.setBounds (gridX + 2 * cellW - 8 + 12, contentTop + 24 + 4 * cellH + 2, 90, 26);
-        slope.setBounds (gridX + 2 * cellW - 8 + 12, contentTop + 24 + 4 * cellH + 36, 90, 26);
+        filterType.setBounds (gridX + cellW + 4, contentTop + 24 + 5 * cellH + 2, cellW - 8, 26);
+        slope.setBounds (gridX + 2 * cellW + 4, contentTop + 24 + 5 * cellH + 2, cellW - 8, 26);
+        lfo1Shape.setBounds (gridX + 4, contentTop + 24 + 6 * cellH + 2, cellW - 8, 26);
+        lfo2Shape.setBounds (gridX + cellW + 4, contentTop + 24 + 6 * cellH + 2, cellW - 8, 26);
         filterSection.setBounds (gridX + 200, contentTop, 100, 20);
         const int envTop = contentTop + juce::jmax (180, contentHeight * 2 / 5) + 12;
         envelopeSection.setBounds (24, envTop, 360, 20);
@@ -1059,16 +1094,19 @@ void HybridWavetableAudioProcessorEditor::resized()
         oscillatorSection.setBounds (30, knobBandTop, 340, 20);
         filterSection.setBounds (390, knobBandTop, w - 420, 20);
         const int knobY = knobBandTop + 24;
-        const int knobWidth = juce::jmax (56, (w - 220) / 13);
+        const int knobWidth = juce::jmax (56, (w - 220) / 16);
         auto placeKnobRow = [knobY, knobWidth, density] (juce::Slider& s, int index) { s.setBounds (30 + index * knobWidth, knobY, knobWidth - 6, 140 - density * 6); };
         placeKnobRow (osc1, 0); placeKnobRow (osc2, 1); placeKnobRow (osc3, 2);
         placeKnobRow (osc1Detune, 3); placeKnobRow (osc2Detune, 4); placeKnobRow (osc3Detune, 5);
         placeKnobRow (unisonKeyTrack, 6); placeKnobRow (cutoff, 7); placeKnobRow (resonance, 8);
         placeKnobRow (drive, 9); placeKnobRow (saturation, 10); placeKnobRow (filterEnvAmount, 11); placeKnobRow (output, 12);
-        const int filterX = 30 + 13 * knobWidth + 6;
+        placeKnobRow (velocitySense, 13); placeKnobRow (glideTime, 14); placeKnobRow (analog, 15);
+        const int filterX = 30 + 16 * knobWidth + 6;
         const bool filterFits = filterX + 150 < w - 20;
-        filterType.setBounds (filterFits ? filterX : w - 170, knobY + 12, 150, 26);
-        slope.setBounds (filterFits ? filterX : w - 170, knobY + 46, 150, 26);
+        filterType.setBounds (filterFits ? filterX : w - 170, knobY + 6, 150, 26);
+        slope.setBounds (filterFits ? filterX : w - 170, knobY + 32, 150, 26);
+        lfo1Shape.setBounds (filterFits ? filterX : w - 170, knobY + 58, 150, 26);
+        lfo2Shape.setBounds (filterFits ? filterX : w - 170, knobY + 84, 150, 26);
         const int envY = knobY + 148 - density * 6 + 6;
         envelopeSection.setBounds (30, envY - 22, 360, 20);
         const int envCell = juce::jmax (86, (w - 60) / 8);
