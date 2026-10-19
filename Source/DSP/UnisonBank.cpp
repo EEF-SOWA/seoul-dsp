@@ -80,13 +80,17 @@ void OscillatorUnisonBank::processStereo (const WavetableData& table, int count,
         cachedDetuneCents = detune;
         cachedStereoSpread = spread;
     }
+    // Frame pair and cosine blend are shared by every lane in this bank, so
+    // they are computed once per sample rather than once per lane.
+    int frameA = 0, frameB = 0;
+    float blendFrac = 0.0f;
+    WavetableOscillator::computeFrameBlend (position, frameA, frameB, blendFrac);
     for (int index = 0; index < active; ++index)
     {
         const auto& lane = cachedLanes[(size_t) index];
         auto& oscillator = oscillators[(size_t) index];
         oscillator.setFrequency (frequency * lane.frequencyRatio);
-        oscillator.setPosition (position);
-        const auto value = oscillator.process (table) * lane.gain;
+        const auto value = oscillator.processFrames (table, frameA, frameB, blendFrac) * lane.gain;
         left += value * lane.leftGain;
         right += value * lane.rightGain;
     }
@@ -98,8 +102,7 @@ void OscillatorUnisonBank::processStereo (const WavetableData& table, int count,
             const auto& lane = previousLanes[(size_t) index];
             auto& oscillator = previousOscillators[(size_t) index];
             oscillator.setFrequency (frequency * lane.frequencyRatio);
-            oscillator.setPosition (position);
-            const auto value = oscillator.process (table) * lane.gain;
+            const auto value = oscillator.processFrames (table, frameA, frameB, blendFrac) * lane.gain;
             prevLeft += value * lane.leftGain;
             prevRight += value * lane.rightGain;
         }

@@ -173,10 +173,23 @@ WavetableData::MipSelection WavetableData::selectMipLevels (float increment) con
 
     constexpr float transitionOctaves = 0.35f;
     const auto detailedCap = (float) mipHarmonicCaps[(size_t) detailedLevel];
-    const auto transitionStart = detailedCap * std::exp2 (transitionOctaves);
-    const auto linearMix = juce::jlimit (0.0f, 1.0f,
-                                         std::log2 (transitionStart / maxSafeHarmonic)
-                                             / transitionOctaves);
+    // Outside the transition band the mix is exactly 0, so the logarithm runs
+    // only while a note actually sweeps through the 0.35-octave blend zone.
+    // With pitch modulation the caller recomputes this every sample, so the
+    // steady-state path stays transcendental-free. 2^0.35 = 1.274560645.
+    const auto transitionStart = detailedCap * 1.2745606450172119f;
+    if (maxSafeHarmonic >= transitionStart)
+        return { detailedLevel, detailedLevel + 1, 0.0f };
+
+    // log2 over a range no wider than 2^0.35: a 4th-order series keeps the
+    // mix error under 0.002 (the smoothstep below damps it further) and stays
+    // branch-free on the per-sample drift path where libm log2 dominated.
+    const float y = transitionStart / maxSafeHarmonic - 1.0f;
+    const float log2Ratio = y * (1.4426950408889634f
+                                + y * (-0.7213475204444817f
+                                       + y * (0.4808983469629878f
+                                              - y * 0.3606737602222408f)));
+    const auto linearMix = juce::jlimit (0.0f, 1.0f, log2Ratio / transitionOctaves);
     const auto smoothMix = linearMix * linearMix * (3.0f - 2.0f * linearMix);
     return { detailedLevel, detailedLevel + 1, smoothMix };
 }
@@ -189,13 +202,38 @@ WavetableData::tableForFrameAndLevel (int frameIndex, int level) const noexcept
     return mipFrames[(size_t) safeLevel][(size_t) safeFrame];
 }
 
-void WavetableOscillator::prepare (double sr) { sampleRate = sr; }
+void WavetableOscillator::prepare (double sr)
+{
+    sampleRate = sr;
+    invSampleRate = 1.0f / (float) sr;
+}
 void WavetableOscillator::setFrequency (float hz) noexcept
 {
-    increment = hz > 0.0f ? hz / (float) sampleRate : 0.0f;
+    increment = hz > 0.0f ? hz * invSampleRate : 0.0f;
 }
 
 float WavetableOscillator::process (const WavetableData& table) noexcept
+{
+    const float frame = position * (float) (WavetableData::numTables - 1);
+    const int a = (int) frame;
+    const int b = juce::jmin (a + 1, WavetableData::numTables - 1);
+    const float frac = frame - (float) a;
+    const float smoothFrac = 0.5f * (1.0f - std::cos (juce::MathConstants<float>::pi * frac));
+    return processFrames (table, a, b, smoothFrac);
+}
+
+void WavetableOscillator::computeFrameBlend (float position, int& frameA, int& frameB,
+                                             float& blendFrac) noexcept
+{
+    const float frame = juce::jlimit (0.0f, 1.0f, position) * (float) (WavetableData::numTables - 1);
+    frameA = (int) frame;
+    frameB = juce::jmin (frameA + 1, WavetableData::numTables - 1);
+    const float frac = frame - (float) frameA;
+    blendFrac = 0.5f * (1.0f - std::cos (juce::MathConstants<float>::pi * frac));
+}
+
+float WavetableOscillator::processFrames (const WavetableData& table, int a, int b,
+                                          float smoothFrac) noexcept
 {
     if (increment >= 0.5f)
     {
@@ -204,42 +242,98 @@ float WavetableOscillator::process (const WavetableData& table) noexcept
         return 0.0f;
     }
 
-    const float frame = position * (float) (WavetableData::numTables - 1);
-    const int a = (int) frame;
-    const int b = juce::jmin (a + 1, WavetableData::numTables - 1);
-    const float frac = frame - (float) a;
-    const float smoothFrac = 0.5f * (1.0f - std::cos (juce::MathConstants<float>::pi * frac));
-    // Mip selection depends only on the increment, so with static pitch it is
-    // effectively a per-block computation; pitch modulation simply recomputes.
-    if (increment != mipSelectionIncrement)
-    {
-        mipSelection = table.selectMipLevels (increment);
-        mipSelectionIncrement = increment;
-    }
+    selectForFrames (table, a, b);
     const auto& mip = mipSelection;
-    const auto& detailedA = table.tableForFrameAndLevel (a, mip.detailedLevel);
-    const auto& detailedB = table.tableForFrameAndLevel (b, mip.detailedLevel);
-    const auto& saferA = table.tableForFrameAndLevel (a, mip.saferLevel);
-    const auto& saferB = table.tableForFrameAndLevel (b, mip.saferLevel);
     const float index = phase * (float) WavetableData::tableSize;
     const int i0 = ((int) index) & (WavetableData::tableSize - 1);
-    const int i1 = (i0 + 1) & (WavetableData::tableSize - 1);
-    const int i2 = (i0 + 2) & (WavetableData::tableSize - 1);
-    const int i3 = (i0 + 3) & (WavetableData::tableSize - 1);
     const float t = index - std::floor (index);
-    
-    const auto sampleTable = [=] (const auto& samples) noexcept
+
+    // All four tap weights depend only on t, so the Hermite basis is shared
+    // across every table and the innermost reads stay four contiguous floats.
+    // Coefficients of each table tap y0..y3 inside y(t)=a0 t^3+a1 t^2+a2 t+a3.
+    const float t2 = t * t;
+    const float t3 = t2 * t;
+    const float w0 = -0.5f * t3 + t2 - 0.5f * t;
+    const float w1 = 1.5f * t3 - 2.5f * t2 + 1.0f;
+    const float w2 = -1.5f * t3 + 2.0f * t2 + 0.5f * t;
+    const float w3 = 0.5f * t3 - 0.5f * t2;
+
+    const auto sampleTable = [&] (const float* samples) noexcept
     {
-        return hermiteInterpolate (samples[(size_t) i0], samples[(size_t) i1],
-                                   samples[(size_t) i2], samples[(size_t) i3], t);
+        if (i0 <= WavetableData::tableSize - 4)
+            return w0 * samples[i0] + w1 * samples[i0 + 1]
+                 + w2 * samples[i0 + 2] + w3 * samples[i0 + 3];
+        const int i1 = (i0 + 1) & (WavetableData::tableSize - 1);
+        const int i2 = (i0 + 2) & (WavetableData::tableSize - 1);
+        const int i3 = (i0 + 3) & (WavetableData::tableSize - 1);
+        return w0 * samples[i0] + w1 * samples[i1] + w2 * samples[i2] + w3 * samples[i3];
     };
-    const float detailedFrameA = sampleTable (detailedA);
-    const float detailedFrameB = sampleTable (detailedB);
-    const float saferFrameA = mip.saferMix > 0.0f ? sampleTable (saferA) : detailedFrameA;
-    const float saferFrameB = mip.saferMix > 0.0f ? sampleTable (saferB) : detailedFrameB;
+    const float detailedFrameA = sampleTable (detailedAData);
+    const float detailedFrameB = sampleTable (detailedBData);
+    const float saferFrameA = mip.saferMix > 0.0f ? sampleTable (saferAData) : detailedFrameA;
+    const float saferFrameB = mip.saferMix > 0.0f ? sampleTable (saferBData) : detailedFrameB;
     const float va = juce::jmap (mip.saferMix, detailedFrameA, saferFrameA);
     const float vb = juce::jmap (mip.saferMix, detailedFrameB, saferFrameB);
+    advancePhase();
+    return juce::jmap (smoothFrac, va, vb);
+}
+
+WavetableOscillator::ReadSetup
+WavetableOscillator::prepareFrames (const WavetableData& table, int a, int b) noexcept
+{
+    ReadSetup read;
+    if (increment >= 0.5f)
+    {
+        read.muted = true;
+        return read;
+    }
+
+    selectForFrames (table, a, b);
+    read.detailedA = detailedAData;
+    read.detailedB = detailedBData;
+    read.saferA = saferAData;
+    read.saferB = saferBData;
+    read.saferMix = mipSelection.saferMix;
+    const float index = phase * (float) WavetableData::tableSize;
+    read.i0 = ((int) index) & (WavetableData::tableSize - 1);
+    read.i1 = (read.i0 + 1) & (WavetableData::tableSize - 1);
+    read.i2 = (read.i0 + 2) & (WavetableData::tableSize - 1);
+    read.i3 = (read.i0 + 3) & (WavetableData::tableSize - 1);
+    read.t = index - std::floor (index);
+    return read;
+}
+
+void WavetableOscillator::advancePhase() noexcept
+{
     phase += increment;
     phase -= std::floor (phase);
-    return juce::jmap (smoothFrac, va, vb);
+}
+
+void WavetableOscillator::selectForFrames (const WavetableData& table, int a, int b) noexcept
+{
+    // A mip selection is valid while the increment stays inside
+    // (0.5/cap[d-1], 0.5/(cap[d]*2^0.35)]: the lower bound is where the level
+    // would step down, the upper bound is where the 0.35-octave transition
+    // mix would leave zero. In-band selections pin the interval to a point so
+    // they still track pitch continuously.
+    if (a == cachedFrameA && b == cachedFrameB
+        && increment > mipIncMin && increment <= mipIncMax)
+        return;
+
+    mipSelection = table.selectMipLevels (increment);
+    cachedFrameA = a;
+    cachedFrameB = b;
+    const auto& mip = mipSelection;
+    const int d = mip.detailedLevel;
+    const float cap = (float) WavetableData::mipHarmonicCaps[(size_t) d];
+    mipIncMin = d > 0 ? 0.5f / (float) WavetableData::mipHarmonicCaps[(size_t) (d - 1)]
+                    : -1.0f;
+    mipIncMax = mip.saferMix > 0.0f ? increment
+                : d == WavetableData::numMipLevels - 1 ? 0.5f
+                  : 0.5f / (cap * 1.2745606450172119f); // 2^0.35
+    detailedAData = table.tableForFrameAndLevel (a, mip.detailedLevel).data();
+    detailedBData = table.tableForFrameAndLevel (b, mip.detailedLevel).data();
+    const bool hasSafer = mip.saferMix > 0.0f;
+    saferAData = hasSafer ? table.tableForFrameAndLevel (a, mip.saferLevel).data() : detailedAData;
+    saferBData = hasSafer ? table.tableForFrameAndLevel (b, mip.saferLevel).data() : detailedBData;
 }

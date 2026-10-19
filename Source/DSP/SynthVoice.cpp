@@ -48,10 +48,10 @@ void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const Wave
     previousFilterRight.reset();
     filterFadeLength = juce::jmax (1, (int) (0.005 * sr));
     filterFadeSamplesRemaining = 0;
-    activeSlope = (int) (params.getRawParameterValue ("filterSlope") != nullptr
-                             ? params.getRawParameterValue ("filterSlope")->load() : 1.0f);
-    activeType = (int) (params.getRawParameterValue ("filterType") != nullptr
-                            ? params.getRawParameterValue ("filterType")->load() : 0.0f);
+    activeSlope = (int) (param ("filterSlope") != nullptr
+                             ? param ("filterSlope")->load() : 1.0f);
+    activeType = (int) (param ("filterType") != nullptr
+                            ? param ("filterType")->load() : 0.0f);
     fadeSlope = activeSlope;
     fadeType = activeType;
     ampEnv.setSampleRate (sr); filterEnv.setSampleRate (sr);
@@ -64,7 +64,7 @@ void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const Wave
     const auto initialiseSmoother = [this, sr, rampTimeMs] (auto& smoother, const char* id, float fallback)
     {
         smoother.reset (sr, rampTimeMs / 1000.0f);
-        const auto* parameter = params.getRawParameterValue (id);
+        const auto* parameter = param (id);
         auto value = parameter != nullptr ? parameter->load() : fallback;
         // Resonance is smoothed in Q rather than in raw parameter units, which
         // moves the exponential mapping off the per-sample path and out of the
@@ -87,6 +87,26 @@ void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const Wave
     initialiseSmoother (smoothedFilterEnvAmount, "filterEnvAmount", 0.5f);
     smoothedPitchBend.reset (sr, 0.005);
     smoothedPitchBend.setCurrentAndTargetValue (0.0f);
+
+    paramCache.clear();
+    for (const char* id : {
+             "osc1Pos", "osc2Pos", "osc3Pos", "osc1Level", "osc2Level", "osc3Level",
+             "osc1Tune", "osc2Tune", "osc3Tune", "osc1Unison", "osc2Unison", "osc3Unison",
+             "osc1Detune", "osc2Detune", "osc3Detune", "osc1Spread", "osc2Spread", "osc3Spread",
+             "unisonKeyTrack", "filterType", "filterSlope", "cutoff", "resonance",
+             "filterDrive", "saturation", "saturationQuality", "filterEnvAmount",
+             "lfo1Rate", "lfo1Depth", "lfo1Destination", "lfo2Rate", "lfo2Depth", "lfo2Destination",
+             "driftRate", "driftDepth", "randomPhase",
+             "ampAttack", "ampDecay", "ampSustain", "ampRelease",
+             "filterAttack", "filterDecay", "filterSustain", "filterRelease" })
+        paramCache.emplace (id, params.getRawParameterValue (id));
+}
+
+const std::atomic<float>* SynthVoice::param (const char* id) const noexcept
+{
+    if (const auto it = paramCache.find (id); it != paramCache.end())
+        return it->second;
+    return params.getRawParameterValue (id);
 }
 
 void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::SynthesiserSound*,
@@ -96,7 +116,7 @@ void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::Synthesise
     midiNote = midiNoteNumber;
     noteHz = juce::MidiMessage::getMidiNoteInHertz (midiNoteNumber);
     level = velocity; releasing = false;
-    auto value = [this] (const char* id, float fallback) { if (auto* p = params.getRawParameterValue (id)) return p->load(); return fallback; };
+    auto value = [this] (const char* id, float fallback) { if (auto* p = param (id)) return p->load(); return fallback; };
     if (wasIdle)
     {
         voiceFilterLeft.reset();
@@ -162,25 +182,25 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     }
     auto* out = output.getWritePointer (0, start);
     auto* outRight = output.getNumChannels() > 1 ? output.getWritePointer (1, start) : nullptr;
-    const auto* wt1 = params.getRawParameterValue ("osc1Pos");
-    const auto* wt2 = params.getRawParameterValue ("osc2Pos");
-    const auto* wt3 = params.getRawParameterValue ("osc3Pos");
-    const auto* cutoff = params.getRawParameterValue ("cutoff");
-    const auto* resonance = params.getRawParameterValue ("resonance");
-    const auto* drive = params.getRawParameterValue ("filterDrive");
-    const auto* sat = params.getRawParameterValue ("saturation");
-    const auto* envAmount = params.getRawParameterValue ("filterEnvAmount");
-    const auto* lfo1Rate = params.getRawParameterValue ("lfo1Rate");
-    const auto* lfo1Depth = params.getRawParameterValue ("lfo1Depth");
-    const auto* lfo1Destination = params.getRawParameterValue ("lfo1Destination");
-    const auto* lfo2Rate = params.getRawParameterValue ("lfo2Rate");
-    const auto* lfo2Depth = params.getRawParameterValue ("lfo2Depth");
-    const auto* lfo2Destination = params.getRawParameterValue ("lfo2Destination");
-    const auto* osc1Spread = params.getRawParameterValue ("osc1Spread");
-    const auto* osc2Spread = params.getRawParameterValue ("osc2Spread");
-    const auto* osc3Spread = params.getRawParameterValue ("osc3Spread");
-    const auto type = (int) params.getRawParameterValue ("filterType")->load();
-    const auto slope = (int) params.getRawParameterValue ("filterSlope")->load();
+    const auto* wt1 = param ("osc1Pos");
+    const auto* wt2 = param ("osc2Pos");
+    const auto* wt3 = param ("osc3Pos");
+    const auto* cutoff = param ("cutoff");
+    const auto* resonance = param ("resonance");
+    const auto* drive = param ("filterDrive");
+    const auto* sat = param ("saturation");
+    const auto* envAmount = param ("filterEnvAmount");
+    const auto* lfo1Rate = param ("lfo1Rate");
+    const auto* lfo1Depth = param ("lfo1Depth");
+    const auto* lfo1Destination = param ("lfo1Destination");
+    const auto* lfo2Rate = param ("lfo2Rate");
+    const auto* lfo2Depth = param ("lfo2Depth");
+    const auto* lfo2Destination = param ("lfo2Destination");
+    const auto* osc1Spread = param ("osc1Spread");
+    const auto* osc2Spread = param ("osc2Spread");
+    const auto* osc3Spread = param ("osc3Spread");
+    const auto type = (int) param ("filterType")->load();
+    const auto slope = (int) param ("filterSlope")->load();
 
     // A slope or type change swaps the filter structure. Snapshot the running
     // filter and blend from it for a few milliseconds so the swap is not a step.
@@ -198,9 +218,9 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     // Update smoothed parameter targets
     smoothedCutoff.setTargetValue (cutoff->load());
     smoothedResonance.setTargetValue (SeoulDSPQuality::filterResonanceQ (resonance->load()));
-    smoothedOsc1Level.setTargetValue (params.getRawParameterValue ("osc1Level")->load());
-    smoothedOsc2Level.setTargetValue (params.getRawParameterValue ("osc2Level")->load());
-    smoothedOsc3Level.setTargetValue (params.getRawParameterValue ("osc3Level")->load());
+    smoothedOsc1Level.setTargetValue (param ("osc1Level")->load());
+    smoothedOsc2Level.setTargetValue (param ("osc2Level")->load());
+    smoothedOsc3Level.setTargetValue (param ("osc3Level")->load());
     smoothedSaturation.setTargetValue (juce::jlimit (0.0f, 1.0f, sat->load()));
     smoothedFilterDrive.setTargetValue (drive->load());
     smoothedWavetable1.setTargetValue (wt1->load());
@@ -209,21 +229,21 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     smoothedFilterEnvAmount.setTargetValue (envAmount != nullptr ? envAmount->load() : 0.5f);
     
     const auto ratioForSemitones = [] (float semitones) { return std::exp2 (semitones / 12.0f); };
-    const float osc1Ratio = ratioForSemitones (params.getRawParameterValue ("osc1Tune")->load());
-    const float osc2Ratio = ratioForSemitones (params.getRawParameterValue ("osc2Tune")->load());
-    const float osc3Ratio = ratioForSemitones (params.getRawParameterValue ("osc3Tune")->load());
+    const float osc1Ratio = ratioForSemitones (param ("osc1Tune")->load());
+    const float osc2Ratio = ratioForSemitones (param ("osc2Tune")->load());
+    const float osc3Ratio = ratioForSemitones (param ("osc3Tune")->load());
     const auto countFor = [this] (const char* id)
     {
-        const auto* parameter = params.getRawParameterValue (id);
+        const auto* parameter = param (id);
         return juce::jlimit (1, 8, parameter != nullptr ? juce::roundToInt (parameter->load()) : 1);
     };
     const int osc1Count = countFor ("osc1Unison");
     const int osc2Count = countFor ("osc2Unison");
     const int osc3Count = countFor ("osc3Unison");
-    const float osc1Detune = params.getRawParameterValue ("osc1Detune") != nullptr ? params.getRawParameterValue ("osc1Detune")->load() : 12.0f;
-    const float osc2Detune = params.getRawParameterValue ("osc2Detune") != nullptr ? params.getRawParameterValue ("osc2Detune")->load() : 12.0f;
-    const float osc3Detune = params.getRawParameterValue ("osc3Detune") != nullptr ? params.getRawParameterValue ("osc3Detune")->load() : 12.0f;
-    const float keyTrack = params.getRawParameterValue ("unisonKeyTrack") != nullptr ? params.getRawParameterValue ("unisonKeyTrack")->load() : 0.0f;
+    const float osc1Detune = param ("osc1Detune") != nullptr ? param ("osc1Detune")->load() : 12.0f;
+    const float osc2Detune = param ("osc2Detune") != nullptr ? param ("osc2Detune")->load() : 12.0f;
+    const float osc3Detune = param ("osc3Detune") != nullptr ? param ("osc3Detune")->load() : 12.0f;
+    const float keyTrack = param ("unisonKeyTrack") != nullptr ? param ("unisonKeyTrack")->load() : 0.0f;
     const float keyTrackScale = juce::jlimit (0.5f, 2.0f, std::exp2 (keyTrack * (float) (midiNote - 60) / 48.0f));
     
     // Note: filter cutoff & resonance are updated per-sample from the smoothed values.
@@ -234,8 +254,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     const float lfo1DepthValue = lfo1Depth->load();
     const float lfo2DepthValue = lfo2Depth->load();
     // 작업 3: Analog drift LFO (저속 진동수 변조)
-    const float driftRateHz = params.getRawParameterValue ("driftRate")->load();
-    const float driftDepthValue = params.getRawParameterValue ("driftDepth")->load();
+    const float driftRateHz = param ("driftRate")->load();
+    const float driftDepthValue = param ("driftDepth")->load();
     const int lfo1Target = (int) lfo1Destination->load();
     const int lfo2Target = (int) lfo2Destination->load();
     const bool lfo1Active = lfo1DepthValue > 0.0001f;
@@ -249,36 +269,46 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     const float osc1DetuneScaled = osc1Detune * keyTrackScale;
     const float osc2DetuneScaled = osc2Detune * keyTrackScale;
     const float osc3DetuneScaled = osc3Detune * keyTrackScale;
+    // Bank skip: a layer parked at zero level costs nothing. The target check
+    // keeps the bank running for the whole ramp in, and the per-sample l>eps
+    // check keeps it running until the ramp out actually reaches silence.
+    const bool osc1Active = smoothedOsc1Level.getTargetValue() > 1.0e-5f;
+    const bool osc2Active = smoothedOsc2Level.getTargetValue() > 1.0e-5f;
+    const bool osc3Active = smoothedOsc3Level.getTargetValue() > 1.0e-5f;
     auto* preSatLeft = preSaturationBuffer.getWritePointer (0);
     auto* preSatRight = preSaturationBuffer.getWritePointer (1);
     float blockStartSat = smoothedSaturation.getCurrentValue();
     float blockEndSat = blockStartSat;
+    // Filter coefficients are recomputed every 16 samples, not every sample:
+    // setParams costs tan/pow/tanh and the inputs are 50 ms smoothers, so a
+    // 0.33 ms step cadence is inaudible while cutting the transcendental load
+    // 16x. TPT sections are unconditionally stable under stepped g.
+    int filterCoefficientCountdown = 0;
+    float heldResonance = 0.5f, heldDriveDb = 0.0f, heldModulatedCutoff = 0.0f;
     for (int i = 0; i < count; ++i)
     {
         // 작업 3: Drift LFO advance
         driftPhase += driftIncrement;
         driftPhase -= std::floor (driftPhase);
-        const float driftMod = driftDepthValue > 0.0f ? std::sin (juce::MathConstants<float>::twoPi * driftPhase) * driftDepthValue * 0.02f : 0.0f;  // ±2%
+        const float driftMod = driftDepthValue > 0.0f ? juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * driftPhase) * driftDepthValue * 0.02f : 0.0f;  // ±2%
         
         // Advance smoothed parameter values
         const float cutoffHz = smoothedCutoff.getNextValue();
-        const float resonance = smoothedResonance.getNextValue();
+        smoothedResonance.getNextValue(); // advance the ramp; the value is read at coefficient cadence
+        smoothedFilterDrive.getNextValue(); // same: advance the ramp, read at cadence
         const float l1 = smoothedOsc1Level.getNextValue();
         const float l2 = smoothedOsc2Level.getNextValue();
         const float l3 = smoothedOsc3Level.getNextValue();
         const float saturation = smoothedSaturation.getNextValue();
         if (i == 0) blockStartSat = saturation;
         blockEndSat = saturation;
-        // Filter drive is no longer a linear pre-gain here: SlopeFilter owns it
-        // and clips its first section's drive node. See SlopeFilter.h.
-        const float filterDriveDb = smoothedFilterDrive.getNextValue();
         const float wavetable1 = smoothedWavetable1.getNextValue();
         const float wavetable2 = smoothedWavetable2.getNextValue();
         const float wavetable3 = smoothedWavetable3.getNextValue();
         const float filterEnvAmount = smoothedFilterEnvAmount.getNextValue();
         
-        const float lfo1 = lfo1Active ? std::sin (juce::MathConstants<float>::twoPi * lfo1Phase) : 0.0f;
-        const float lfo2 = lfo2Active ? std::sin (juce::MathConstants<float>::twoPi * lfo2Phase) : 0.0f;
+        const float lfo1 = lfo1Active ? juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * lfo1Phase) : 0.0f;
+        const float lfo2 = lfo2Active ? juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * lfo2Phase) : 0.0f;
         lfo1Phase += lfo1Increment;
         lfo2Phase += lfo2Increment;
         lfo1Phase -= std::floor (lfo1Phase);
@@ -301,29 +331,40 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         const float pitchRatio = ratioForSemitones (pitchSemitones);
         const float env = ampEnv.getNextSample();
         const float fenv = filterEnv.getNextSample();
-        const float modulatedCutoff = SeoulDSPQuality::filterEnvelopeCutoff (cutoffHz, filterEnvAmount,
-                                                                              fenv, (float) sampleRate,
-                                                                              lfoCutoffOctaves);
-        voiceFilterLeft.setParams (slope, type, modulatedCutoff, resonance, filterDriveDb, sampleRate);
-        voiceFilterRight.copyParamsFrom (voiceFilterLeft);
-        if (filterFadeSamplesRemaining > 0)
+        if (filterCoefficientCountdown <= 0)
         {
-            previousFilterLeft.setParams (fadeSlope, fadeType, modulatedCutoff, resonance, filterDriveDb, sampleRate);
-            previousFilterRight.copyParamsFrom (previousFilterLeft);
+            heldResonance = smoothedResonance.getCurrentValue();
+            heldDriveDb = smoothedFilterDrive.getCurrentValue();
+            heldModulatedCutoff = SeoulDSPQuality::filterEnvelopeCutoff (
+                cutoffHz, filterEnvAmount, fenv, (float) sampleRate, lfoCutoffOctaves);
+            voiceFilterLeft.setParams (slope, type, heldModulatedCutoff, heldResonance,
+                                       heldDriveDb, sampleRate);
+            voiceFilterRight.copyParamsFrom (voiceFilterLeft);
+            if (filterFadeSamplesRemaining > 0)
+            {
+                previousFilterLeft.setParams (fadeSlope, fadeType, heldModulatedCutoff,
+                                              heldResonance, heldDriveDb, sampleRate);
+                previousFilterRight.copyParamsFrom (previousFilterLeft);
+            }
+            filterCoefficientCountdown = 16;
         }
+        --filterCoefficientCountdown;
         float osc1Left = 0.0f, osc1Right = 0.0f;
         float osc2Left = 0.0f, osc2Right = 0.0f;
         float osc3Left = 0.0f, osc3Right = 0.0f;
         const auto positionOffset = wavetableMod;
-        osc1Bank.processStereo (*table, osc1Count, noteHz * osc1Ratio * pitchRatio,
-                                wavetable1 + positionOffset, osc1DetuneScaled,
-                                osc1SpreadValue, osc1Left, osc1Right);
-        osc2Bank.processStereo (*table, osc2Count, noteHz * osc2Ratio * pitchRatio,
-                                wavetable2 + positionOffset, osc2DetuneScaled,
-                                osc2SpreadValue, osc2Left, osc2Right);
-        osc3Bank.processStereo (*table, osc3Count, noteHz * osc3Ratio * pitchRatio,
-                                wavetable3 + positionOffset, osc3DetuneScaled,
-                                osc3SpreadValue, osc3Left, osc3Right);
+        if (osc1Active || l1 > 1.0e-5f)
+            osc1Bank.processStereo (*table, osc1Count, noteHz * osc1Ratio * pitchRatio,
+                                    wavetable1 + positionOffset, osc1DetuneScaled,
+                                    osc1SpreadValue, osc1Left, osc1Right);
+        if (osc2Active || l2 > 1.0e-5f)
+            osc2Bank.processStereo (*table, osc2Count, noteHz * osc2Ratio * pitchRatio,
+                                    wavetable2 + positionOffset, osc2DetuneScaled,
+                                    osc2SpreadValue, osc2Left, osc2Right);
+        if (osc3Active || l3 > 1.0e-5f)
+            osc3Bank.processStereo (*table, osc3Count, noteHz * osc3Ratio * pitchRatio,
+                                    wavetable3 + positionOffset, osc3DetuneScaled,
+                                    osc3SpreadValue, osc3Left, osc3Right);
         float left = (osc1Left * l1 + osc2Left * l2 + osc3Left * l3) / 3.0f;
         float right = (osc1Right * l1 + osc2Right * l2 + osc3Right * l3) / 3.0f;
         const float filterInputLeft = left;
@@ -354,7 +395,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         preSatRight[i] = outRight != nullptr ? vcaRight * (1.0f + saturation * 8.0f) : 0.0f;
     }
 
-    const auto qualityIndex = (int) params.getRawParameterValue ("saturationQuality")->load();
+    const auto qualityIndex = (int) param ("saturationQuality")->load();
     // Plan C SQ-2: the High (4x) tier was removed. Swept across probe pitches
     // whose third harmonic folds just above Nyquist (see docs/quality/c2), it
     // never beat Normal (2x) by more than 0.33 dB and lost by up to 1.4 dB, while

@@ -66,60 +66,78 @@ struct HbTaps35
 };
 
 // One 2x stage. The same even-tap array drives both directions.
+// Local divergence from the vendored revision (PROVENANCE.md):
+//   - state and MACs are float, not double. Half-band FIR has no divided-
+//     difference cancellation (the ADAA reason for doubles does not apply),
+//     so float halves the state and doubles SIMD width while staying far
+//     below the -102 dB stopband the taps deliver.
+//   - the circular delay lines use power-of-two capacity and contiguous
+//     two-span reads instead of % per tap, the vectorisable form.
 template <typename Taps>
 struct HalfBand2x
 {
     static constexpr int L = sizeof (Taps::hE) / sizeof (double);
-    std::vector<double> dl;      // shared delay line
+    static constexpr int cap = L <= 32 ? 32 : 64;
+    std::vector<float> dl;       // shared delay line, cap entries (cap >= L)
     int w = 0;                   // write cursor (circular)
 
     void reset()
     {
-        std::fill (dl.begin(), dl.end(), 0.0);
-        std::fill (std::begin (eBuf), std::end (eBuf), 0.0);
+        std::fill (dl.begin(), dl.end(), 0.0f);
+        std::fill (std::begin (eBuf), std::end (eBuf), 0.0f);
         w = ew = 0;
     }
-    void init() { dl.assign (L, 0.0); reset(); }
+    void init() { dl.assign (cap, 0.0f); reset(); }
 
-    inline void push (double x)
+    inline void push (float x)
     {
         dl[(size_t) w] = x;
-        w = (w + 1) % L;
+        w = (w + 1) & (cap - 1);
     }
-    inline double at (int age) const        // age 0 = newest
+    inline float at (int age) const        // age 0 = newest
     {
-        return dl[(size_t) ((w - 1 - age + 2 * L) % L)];
+        return dl[(size_t) ((w - 1 - age) & (cap - 1))];
+    }
+
+    // Full-tap dot product over the last L inputs, newest first. The window
+    // wraps at most once, so this is two contiguous memory runs instead of a
+    // masked lookup per tap - the tight loop is what the vectoriser needs.
+    inline float convolve() const noexcept
+    {
+        float acc = 0.0f;
+        int i = 0;
+        for (; i < w && i < L; ++i)
+            acc += (float) Taps::hE[i] * dl[(size_t) (w - 1 - i)];
+        for (; i < L; ++i)
+            acc += (float) Taps::hE[i] * dl[(size_t) (w - 1 - i + cap)];
+        return acc;
     }
 
     // consume one base-rate sample, emit a pair
-    inline void up (double x, double& e, double& o)
+    inline void up (float x, float& e, float& o)
     {
         push (x);
         e = at (Taps::p + 1);
-        double acc = 0.0;
-        for (int i = 0; i < L; ++i) acc += Taps::hE[i] * at (i);
-        o = 2.0 * acc;
+        o = 2.0f * convolve();
     }
 
     // consume an (even, odd) pair at the doubled rate, emit one base sample
-    inline double down (double e, double o)
+    inline float down (float e, float o)
     {
         push (o);                            // odd samples run the FIR branch
-        const double ev = eDelayed (e);
-        double acc = 0.0;
-        for (int j = 0; j < L; ++j) acc += Taps::hE[j] * at (j);
-        return ev + acc;
+        const float ev = eDelayed (e);
+        return ev + convolve();
     }
 
     // even branch needs its own p-deep delay (small fixed line; p <= 17)
     static constexpr int eCap = 64;
-    double eBuf[eCap] = {};
+    float eBuf[eCap] = {};
     int ew = 0;
-    inline double eDelayed (double e)
+    inline float eDelayed (float e)
     {
         eBuf[ew] = e;
-        const double v = 0.5 * eBuf[(ew - Taps::p + eCap) % eCap];
-        ew = (ew + 1) % eCap;
+        const float v = 0.5f * eBuf[(size_t) ((ew - Taps::p + eCap) & (eCap - 1))];
+        ew = (ew + 1) & (eCap - 1);
         return v;
     }
 };
@@ -173,7 +191,7 @@ struct Oversampler
     {
         for (int i = 0; i < n; ++i)
         {
-            double e, o;
+            float e, o;
             if (stage == 0)      up0.up (in[i], e, o);
             else if (stage == 1) up1.up (in[i], e, o);
             else                 up2.up (in[i], e, o);
