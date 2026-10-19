@@ -61,12 +61,51 @@ public:
     void setFrequency (float hz) noexcept;
     void setPosition (float p) noexcept { position = juce::jlimit (0.0f, 1.0f, p); }
     float process (const WavetableData& table) noexcept;
+    // The frame pair and cosine blend depend only on position, which is the
+    // same for every unison lane, so OscillatorUnisonBank computes them once
+    // per sample and calls processFrames per lane instead of paying for the
+    // frame math and cos() 8 times.
+    static void computeFrameBlend (float position, int& frameA, int& frameB,
+                                   float& blendFrac) noexcept;
+    float processFrames (const WavetableData& table, int frameA, int frameB,
+                         float blendFrac) noexcept;
+
+    // Batched-read support for OscillatorUnisonBank: prepareFrames resolves
+    // this lane's tables and read position so the bank can run the Hermite and
+    // frame blends for four lanes through one SIMD pass. advancePhase must be
+    // called once per prepared lane per sample, exactly as processFrames does.
+    struct ReadSetup
+    {
+        const float* detailedA = nullptr;
+        const float* detailedB = nullptr;
+        const float* saferA = nullptr;
+        const float* saferB = nullptr;
+        float saferMix = 0.0f;
+        int i0 = 0, i1 = 0, i2 = 0, i3 = 0;
+        float t = 0.0f;
+        bool muted = false;
+    };
+    ReadSetup prepareFrames (const WavetableData& table, int frameA, int frameB) noexcept;
+    void advancePhase() noexcept;
+
     void reset() noexcept { phase = 0.0f; }
     void setPhase (float p) noexcept { phase = juce::jlimit (0.0f, 1.0f, p); }
     float getPhase() const noexcept { return phase; }
 private:
+    // Resolves mip selection + the four table rows for the current
+    // (frame pair, increment). The selection stays valid over an increment
+    // interval, so pitch drift no longer reruns the 11-level scan (and the
+    // transition-band log2) on every sample.
+    void selectForFrames (const WavetableData& table, int frameA, int frameB) noexcept;
+
     double sampleRate = 44100.0;
+    float invSampleRate = 1.0f / 44100.0f;
     float phase = 0.0f, increment = 0.0f, position = 0.0f;
-    float mipSelectionIncrement = -1.0f;
+    float mipIncMin = -1.0f, mipIncMax = -1.0f;
+    int cachedFrameA = -1, cachedFrameB = -1;
+    const float* detailedAData = nullptr;
+    const float* detailedBData = nullptr;
+    const float* saferAData = nullptr;
+    const float* saferBData = nullptr;
     WavetableData::MipSelection mipSelection {};
 };

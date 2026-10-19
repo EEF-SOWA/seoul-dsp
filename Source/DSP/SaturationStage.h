@@ -108,7 +108,8 @@ public:
             if (right != nullptr)
                 right[i] = dryDelay[(size_t) dryHead].second;
             dryDelay[(size_t) dryHead] = { inL, inR };
-            dryHead = (dryHead + 1) % reportedLatencySamples;
+            if (++dryHead == reportedLatencySamples)
+                dryHead = 0;
         }
     }
 
@@ -126,7 +127,9 @@ public:
             bypassActive = false;
         }
 
-        std::array<std::pair<float, float>, 512> dryAligned {};
+        // Uninitialised on purpose: 4 KB of stack memset per voice-block was
+        // measurable, and entries are only read when needDryBlend wrote them.
+        std::array<std::pair<float, float>, 512> dryAligned;
         const bool needDryBlend = (startWetMix < 0.9999f || endWetMix < 0.9999f)
                                   && numSamples <= (int) dryAligned.size();
         for (int i = 0; i < numSamples; ++i)
@@ -136,7 +139,8 @@ public:
             if (needDryBlend)
                 dryAligned[(size_t) i] = dryDelay[(size_t) dryHead];
             dryDelay[(size_t) dryHead] = { inL, inR };
-            dryHead = (dryHead + 1) % reportedLatencySamples;
+            if (++dryHead == reportedLatencySamples)
+                dryHead = 0;
         }
 
         const int stages = (quality == Quality::high) ? 2 : 1;
@@ -211,12 +215,14 @@ private:
     static float shapeAda (eon::ADAA1& adaa, float x) noexcept
     {
         constexpr double bias = asymmetryBias;
-        const double offset = std::tanh (bias);
+        // tanh(0.10), hoisted: the bias is compile-time constant, so the
+        // offset must not cost a double tanh() per shaped sample.
+        constexpr double offset = 0.09966804749150204;
         // f(v)  = tanh(v + b) - tanh(b)          (DC-free asymmetric clip)
         // F1(v) = ln(cosh(v + b)) - tanh(b) * v  (exact, via eon::tanhF1)
         return adaa.process (x,
-                             [offset] (double v) { return std::tanh (v + bias) - offset; },
-                             [offset] (double v) { return eon::tanhF1 (v + bias) - offset * v; });
+                             [] (double v) { return std::tanh (v + bias) - offset; },
+                             [] (double v) { return eon::tanhF1 (v + bias) - offset * v; });
     }
 
     void delayOutput (float* left, float* right, int numSamples, int delaySamples) noexcept

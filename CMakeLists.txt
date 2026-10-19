@@ -68,6 +68,14 @@ target_sources(HybridWavetable PRIVATE
 target_compile_features(HybridWavetable PRIVATE cxx_std_20)
 target_compile_definitions(HybridWavetable PRIVATE
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+# Fast-math is scoped to the per-sample DSP sources only: processor-side code
+# (OutputSafety, state handling) keeps strict FP so NaN/inf contract checks
+# stay honest. Golden/contract tests cover the audible difference.
+set_source_files_properties(
+  Source/DSP/WavetableOscillator.cpp
+  Source/DSP/UnisonBank.cpp
+  Source/DSP/SynthVoice.cpp
+  PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release>:-ffast-math>")
 target_link_libraries(HybridWavetable PRIVATE
   juce::juce_audio_utils
   juce::juce_audio_processors
