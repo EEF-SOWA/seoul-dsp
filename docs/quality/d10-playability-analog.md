@@ -61,7 +61,12 @@ depth; analog 0 keeps the single-sine path bit-identical.
 
 ## Known limits
 
-- Chord note-ons in one block glide only on the first note.
+- Two or more note-ons in the same block never glide: one atomic carries the
+  source pitch, so an ambiguous block starts in tune instead of borrowing a
+  neighbour's pitch. Pinned by the ProcessorQualityTests case "two note-ons in
+  one block do not borrow a glide".
+- All-notes-off and all-sound-off clear the held-note count, so a host panic
+  cannot leave a glide source behind.
 - Shape switching is heard only when the LFO completes a cycle; at 0.05 Hz
   that can take 20 seconds.
 - Analog pitch variance is static per voice slot, not per note instance.

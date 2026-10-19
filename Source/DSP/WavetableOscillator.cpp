@@ -204,7 +204,6 @@ WavetableData::tableForFrameAndLevel (int frameIndex, int level) const noexcept
 
 void WavetableOscillator::prepare (double sr)
 {
-    sampleRate = sr;
     invSampleRate = 1.0f / (float) sr;
 }
 void WavetableOscillator::setFrequency (float hz) noexcept
@@ -278,31 +277,6 @@ float WavetableOscillator::processFrames (const WavetableData& table, int a, int
     return juce::jmap (smoothFrac, va, vb);
 }
 
-WavetableOscillator::ReadSetup
-WavetableOscillator::prepareFrames (const WavetableData& table, int a, int b) noexcept
-{
-    ReadSetup read;
-    if (increment >= 0.5f)
-    {
-        read.muted = true;
-        return read;
-    }
-
-    selectForFrames (table, a, b);
-    read.detailedA = detailedAData;
-    read.detailedB = detailedBData;
-    read.saferA = saferAData;
-    read.saferB = saferBData;
-    read.saferMix = mipSelection.saferMix;
-    const float index = phase * (float) WavetableData::tableSize;
-    read.i0 = ((int) index) & (WavetableData::tableSize - 1);
-    read.i1 = (read.i0 + 1) & (WavetableData::tableSize - 1);
-    read.i2 = (read.i0 + 2) & (WavetableData::tableSize - 1);
-    read.i3 = (read.i0 + 3) & (WavetableData::tableSize - 1);
-    read.t = index - std::floor (index);
-    return read;
-}
-
 void WavetableOscillator::advancePhase() noexcept
 {
     phase += increment;
@@ -316,11 +290,14 @@ void WavetableOscillator::selectForFrames (const WavetableData& table, int a, in
     // would step down, the upper bound is where the 0.35-octave transition
     // mix would leave zero. In-band selections pin the interval to a point so
     // they still track pitch continuously.
-    if (a == cachedFrameA && b == cachedFrameB
+    // The table identity is part of the key: a live edit publishes into a new
+    // slot, and a held note must follow it instead of the cached rows.
+    if (&table == cachedTable && a == cachedFrameA && b == cachedFrameB
         && increment > mipIncMin && increment <= mipIncMax)
         return;
 
     mipSelection = table.selectMipLevels (increment);
+    cachedTable = &table;
     cachedFrameA = a;
     cachedFrameB = b;
     const auto& mip = mipSelection;

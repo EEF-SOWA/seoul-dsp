@@ -31,6 +31,9 @@ Numbers are medians of three 2 s renders, reproduced across repeated runs
   11-level scan each sample; frame-blend Hermite weights hoisted; reciprocal
   sample rate cached; the 0.35-octave crossfade uses a 4th-order log2 series
   (max mix error < 0.002) instead of libm log2.
+  The cache key includes the published table pointer, so a live wavetable edit
+  reaches notes that are already held (pinned by the ProcessorQualityTests
+  case "a held note follows a live wavetable edit").
 - `UnisonBank`: frame blend and cosine computed once per sample for all lanes.
 - `SaturationStage`: bias offset is constexpr (was `std::tanh` per sample),
   ring-buffer wrap is a conditional instead of `%`.

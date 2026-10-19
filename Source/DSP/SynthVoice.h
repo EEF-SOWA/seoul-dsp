@@ -7,6 +7,7 @@
 #include "UnisonBank.h"
 #include <cstdint>
 #include <unordered_map>
+#include <string_view>
 
 namespace SeoulDSPQuality
 {
@@ -120,7 +121,7 @@ private:
     // every call, and renderNextBlock reads ~40 ids per block per voice.
     // Filled in prepare() (non-realtime). RT lookups are pointer-identity
     // finds; a missed id falls back to the real lookup so nothing breaks.
-    std::unordered_map<const char*, const std::atomic<float>*> paramCache;
+    std::unordered_map<std::string_view, const std::atomic<float>*> paramCache;
     const std::atomic<float>* param (const char* id) const noexcept;
     // Antiderivative anti-aliasing plus half-band FIR oversampling, wrapped
     // tightly around the soft clip only. Kept per-voice (rather than moved to

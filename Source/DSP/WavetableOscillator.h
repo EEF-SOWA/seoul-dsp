@@ -70,24 +70,6 @@ public:
     float processFrames (const WavetableData& table, int frameA, int frameB,
                          float blendFrac) noexcept;
 
-    // Batched-read support for OscillatorUnisonBank: prepareFrames resolves
-    // this lane's tables and read position so the bank can run the Hermite and
-    // frame blends for four lanes through one SIMD pass. advancePhase must be
-    // called once per prepared lane per sample, exactly as processFrames does.
-    struct ReadSetup
-    {
-        const float* detailedA = nullptr;
-        const float* detailedB = nullptr;
-        const float* saferA = nullptr;
-        const float* saferB = nullptr;
-        float saferMix = 0.0f;
-        int i0 = 0, i1 = 0, i2 = 0, i3 = 0;
-        float t = 0.0f;
-        bool muted = false;
-    };
-    ReadSetup prepareFrames (const WavetableData& table, int frameA, int frameB) noexcept;
-    void advancePhase() noexcept;
-
     void reset() noexcept { phase = 0.0f; }
     void setPhase (float p) noexcept { phase = juce::jlimit (0.0f, 1.0f, p); }
     float getPhase() const noexcept { return phase; }
@@ -97,11 +79,12 @@ private:
     // interval, so pitch drift no longer reruns the 11-level scan (and the
     // transition-band log2) on every sample.
     void selectForFrames (const WavetableData& table, int frameA, int frameB) noexcept;
+    void advancePhase() noexcept;
 
-    double sampleRate = 44100.0;
     float invSampleRate = 1.0f / 44100.0f;
     float phase = 0.0f, increment = 0.0f, position = 0.0f;
     float mipIncMin = -1.0f, mipIncMax = -1.0f;
+    const WavetableData* cachedTable = nullptr;
     int cachedFrameA = -1, cachedFrameB = -1;
     const float* detailedAData = nullptr;
     const float* detailedBData = nullptr;

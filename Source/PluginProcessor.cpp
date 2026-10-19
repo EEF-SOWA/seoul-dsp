@@ -414,19 +414,20 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
     }
 
     processArpeggiator (m, b.getNumSamples());
-    // Legato glide: flag note-ons that land while another note is held. Only
-    // the first such note in a block glides, so a chord struck together does
-    // not smear in from the previous pitch.
-    bool glidedThisBlock = false;
+    // Legato glide: a note that lands while another is held glides from the
+    // previous pitch. One atomic holds the value for the whole block, so only
+    // an unambiguous single note-on glides; a chord (two or more note-ons in
+    // the same block) starts in tune instead of borrowing a neighbour's pitch.
+    float glideCandidate = 0.0f;
+    int noteOnsThisBlock = 0;
     for (const auto metadata : m)
     {
         const auto message = metadata.getMessage();
         if (message.isNoteOn())
         {
-            glideFromHz.store (heldNotesForGlide > 0 && ! glidedThisBlock
-                                   ? lastNoteHzForGlide : 0.0f,
-                               std::memory_order_relaxed);
-            glidedThisBlock = true;
+            if (heldNotesForGlide > 0)
+                glideCandidate = lastNoteHzForGlide;
+            ++noteOnsThisBlock;
             lastNoteHzForGlide = juce::MidiMessage::getMidiNoteInHertz (message.getNoteNumber());
             ++heldNotesForGlide;
         }
@@ -434,7 +435,13 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
         {
             heldNotesForGlide = juce::jmax (0, heldNotesForGlide - 1);
         }
+        else if (message.isAllNotesOff() || message.isAllSoundOff())
+        {
+            heldNotesForGlide = 0;
+        }
     }
+    glideFromHz.store (noteOnsThisBlock == 1 ? glideCandidate : 0.0f,
+                       std::memory_order_relaxed);
     const int wavetableSlot = acquireWavetableForAudio();
     audioWavetable.store (&(*wavetableBuffers)[(size_t) wavetableSlot], std::memory_order_release);
     b.clear();
