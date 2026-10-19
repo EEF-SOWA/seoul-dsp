@@ -562,9 +562,6 @@ HybridWavetableAudioProcessorEditor::HybridWavetableAudioProcessorEditor (Hybrid
     velocitySense.setRange (0.0, 1.0, 0.001); glideTime.setRange (0.0, 2.0, 0.001);
     glideTime.setSkewFactorFromMidPoint (0.2); analog.setRange (0.0, 1.0, 0.001);
     velocitySense.setName ("Velocity"); glideTime.setName ("Glide"); analog.setName ("Analog");
-    velocitySense.setTooltip ("Velocity sensitivity (0 = fixed level, 1 = fully velocity scaled)");
-    glideTime.setTooltip ("Legato glide time: new notes slide in from the held pitch");
-    analog.setTooltip ("Per-voice pitch variance and aperiodic drift");
     for (auto* s : { &osc1, &osc2, &osc3, &osc1Detune, &osc2Detune, &osc3Detune, &unisonKeyTrack, &cutoff, &resonance, &drive, &saturation, &filterEnvAmount, &output, &velocitySense, &glideTime, &analog })
     {
         s->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -573,6 +570,9 @@ HybridWavetableAudioProcessorEditor::HybridWavetableAudioProcessorEditor (Hybrid
         s->setTooltip (s->getName());
         addAndMakeVisible (s);
     }
+    velocitySense.setTooltip ("Velocity sensitivity (0 = fixed level, 1 = fully velocity scaled)");
+    glideTime.setTooltip ("Legato glide time: new notes slide in from the held pitch");
+    analog.setTooltip ("Per-voice pitch variance and aperiodic drift");
     // Double-click returns each knob to its parameter default.
     const std::pair<const char*, juce::Slider*> knobParameters[] = {
         { "osc1Pos", &osc1 }, { "osc2Pos", &osc2 }, { "osc3Pos", &osc3 },
