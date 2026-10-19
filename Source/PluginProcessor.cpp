@@ -270,6 +270,17 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
     l.add (continuous ("driftRate", "Drift Rate", 0.05f, 2.0f, 0.3f));
     l.add (continuous ("driftDepth", "Drift Depth", 0.0f, 1.0f, 0.0f));
     l.add (std::make_unique<C> ("arpPattern", "Arpeggiator Pattern", juce::StringArray { "Up", "Down", "Up/Down", "Random" }, 0));
+    // Track A: playability. Appended after arpPattern so existing session
+    // parameters keep their order; every default reproduces the old sound.
+    l.add (continuous ("velocitySense", "Velocity Sense", 0.0f, 1.0f, 1.0f));
+    l.add (std::make_unique<C> ("lfo1Shape", "LFO 1 Shape",
+                                juce::StringArray { "Sine", "Triangle", "Saw", "Square", "S&H" }, 0));
+    l.add (std::make_unique<C> ("lfo2Shape", "LFO 2 Shape",
+                                juce::StringArray { "Sine", "Triangle", "Saw", "Square", "S&H" }, 0));
+    auto glideRange = juce::NormalisableRange<float> (0.0f, 2.0f, 0.0f);
+    glideRange.setSkewForCentre (0.2f); // short glides get the knob resolution
+    l.add (std::make_unique<P> ("glideTime", "Glide Time", glideRange, 0.0f));
+    l.add (continuous ("analog", "Analog", 0.0f, 1.0f, 0.0f));
     return l;
 }
 
@@ -308,7 +319,8 @@ void HybridWavetableAudioProcessor::prepareToPlay (double sr, int block)
 {
     currentSampleRate = sr; synth.setCurrentPlaybackSampleRate (sr);
     for (int i = 0; i < synth.getNumVoices(); ++i)
-        if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i))) v->prepare (sr, block, &audioWavetable);
+        if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i)))
+            v->prepare (sr, block, &audioWavetable, &glideFromHz);
     if (auto* firstVoice = dynamic_cast<SynthVoice*> (synth.getVoice (0)))
         setLatencySamples (firstVoice->getSaturationLatencySamples());
     juce::dsp::ProcessSpec spec { sr, (juce::uint32) juce::jmax (1, block), 2 };
@@ -355,6 +367,8 @@ void HybridWavetableAudioProcessor::reset()
     reverb.reset();
     outputSafety.reset();
     arpRandom = eon::Rng (0x53454f55u);
+    heldNotesForGlide = 0;
+    glideFromHz.store (0.0f, std::memory_order_relaxed);
     effectSmoothersNeedInitialisation = true;
 }
 bool HybridWavetableAudioProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -400,6 +414,27 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
     }
 
     processArpeggiator (m, b.getNumSamples());
+    // Legato glide: flag note-ons that land while another note is held. Only
+    // the first such note in a block glides, so a chord struck together does
+    // not smear in from the previous pitch.
+    bool glidedThisBlock = false;
+    for (const auto metadata : m)
+    {
+        const auto message = metadata.getMessage();
+        if (message.isNoteOn())
+        {
+            glideFromHz.store (heldNotesForGlide > 0 && ! glidedThisBlock
+                                   ? lastNoteHzForGlide : 0.0f,
+                               std::memory_order_relaxed);
+            glidedThisBlock = true;
+            lastNoteHzForGlide = juce::MidiMessage::getMidiNoteInHertz (message.getNoteNumber());
+            ++heldNotesForGlide;
+        }
+        else if (message.isNoteOff())
+        {
+            heldNotesForGlide = juce::jmax (0, heldNotesForGlide - 1);
+        }
+    }
     const int wavetableSlot = acquireWavetableForAudio();
     audioWavetable.store (&(*wavetableBuffers)[(size_t) wavetableSlot], std::memory_order_release);
     b.clear();

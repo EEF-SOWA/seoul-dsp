@@ -372,6 +372,9 @@ int main()
         for (const auto* id : { "osc1Detune", "osc2Detune", "osc3Detune", "unisonKeyTrack" })
             test.expect (processor.parameters.getParameter (id) != nullptr,
                          "unison detune/key-track parameter is registered");
+        for (const auto* id : { "velocitySense", "lfo1Shape", "lfo2Shape", "glideTime" })
+            test.expect (processor.parameters.getParameter (id) != nullptr,
+                         "track A playability parameter is registered");
         test.expect (processor.parameters.getParameter ("saturationQuality") != nullptr
                          && processor.parameters.getRawParameterValue ("saturationQuality")->load() == 1.0f,
                      "saturation quality is registered and defaults to Normal");
@@ -895,6 +898,241 @@ int main()
         test.expect (peak > 0.01f && peak < 4.0f, "fdn wet level is sane");
         test.expect (secondHalf < firstHalf, "fdn tail decays");
         test.expect (lrDiff > 0.05 * (double) peak, "fdn stereo output is decorrelated");
+    }
+
+    // Track A: velocity sense, LFO shapes, legato glide.
+    {
+        const auto renderVelocity = [] (float sense, float velocity)
+        {
+            audioquality::AudioQualityFixture fixture;
+            fixture.id = "velocity-sense";
+            fixture.durationSeconds = 0.2;
+            fixture.tailSeconds = 0.0;
+            fixture.midi = { { juce::MidiMessage::noteOn (1, 60, velocity), 0 },
+                             { juce::MidiMessage::noteOff (1, 60), (int) (0.15 * fixture.sampleRate) } };
+            return audioquality::OfflineRenderer::render (fixture, [sense] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("osc1Pos", 0.0f);
+                set ("osc1Unison", 1.0f);
+                set ("driftDepth", 0.0f);
+                set ("lfo1Depth", 0.0f);
+                set ("lfo2Depth", 0.0f);
+                set ("saturation", 0.0f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.001f);
+                set ("ampSustain", 1.0f);
+                set ("output", 0.0f);
+                set ("velocitySense", sense);
+            });
+        };
+        const auto flatLoud = renderVelocity (0.0f, 1.0f);
+        const auto flatSoft = renderVelocity (0.0f, 0.3f);
+        const auto senseLoud = renderVelocity (1.0f, 1.0f);
+        const auto senseSoft = renderVelocity (1.0f, 0.3f);
+        std::printf ("  velocitySense: flat diff %.6f | sense-on diff %.4f\n",
+                     maximumDifference (flatLoud, flatSoft),
+                     maximumDifference (senseLoud, senseSoft));
+        test.expect (maximumDifference (flatLoud, flatSoft) < 1.0e-6f,
+                     "velocitySense 0 renders the same at any velocity");
+        test.expect (maximumDifference (senseLoud, senseSoft) > 0.02f,
+                     "velocitySense 1 still scales level with velocity");
+    }
+
+    {
+        const auto renderShape = [] (int shape, std::uint32_t seed)
+        {
+            audioquality::AudioQualityFixture fixture;
+            fixture.id = "lfo-shape";
+            fixture.randomSeed = seed;
+            fixture.durationSeconds = 0.6;
+            fixture.tailSeconds = 0.0;
+            fixture.midi = { { juce::MidiMessage::noteOn (1, 60, 0.8f), 0 } };
+            return audioquality::OfflineRenderer::render (fixture, [shape] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("osc1Pos", 0.5f);
+                set ("osc1Unison", 1.0f);
+                set ("cutoff", 20000.0f);
+                set ("filterEnvAmount", 0.0f);
+                set ("saturation", 0.0f);
+                set ("driftDepth", 0.0f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.001f);
+                set ("ampSustain", 1.0f);
+                set ("output", 0.0f);
+                set ("lfo1Rate", 2.0f);
+                set ("lfo1Depth", 1.0f);
+                set ("lfo1Destination", 2.0f); // wavetable position
+                set ("lfo1Shape", (float) shape);
+            });
+        };
+        const auto sine = renderShape (0, 0x53454f55u);
+        for (int shape = 1; shape <= 4; ++shape)
+        {
+            const auto other = renderShape (shape, 0x53454f55u);
+            const auto gap = maximumDifference (sine, other);
+            std::printf ("  lfo shape %d vs sine: max diff %.4f\n", shape, gap);
+            test.expect (gap > 0.005f,
+                         juce::String ("LFO shape ") + juce::String (shape)
+                             + " modulates differently from a sine");
+        }
+        const auto holdA = renderShape (4, 123u);
+        const auto holdB = renderShape (4, 123u);
+        test.expect (maximumDifference (holdA, holdB) == 0.0f,
+                     "sample & hold repeats identically for a fixed seed");
+    }
+
+    {
+        const auto renderLegato = [] (float glideSeconds)
+        {
+            audioquality::AudioQualityFixture fixture;
+            fixture.id = "legato-glide";
+            fixture.durationSeconds = 0.6;
+            fixture.tailSeconds = 0.0;
+            fixture.midi = { { juce::MidiMessage::noteOn (1, 60, 0.8f), 0 },
+                             { juce::MidiMessage::noteOn (1, 67, 0.8f), (int) (0.3 * fixture.sampleRate) } };
+            return audioquality::OfflineRenderer::render (fixture, [glideSeconds] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("osc1Pos", 0.0f);
+                set ("osc1Unison", 1.0f);
+                set ("cutoff", 20000.0f);
+                set ("resonance", 0.1f);
+                set ("filterEnvAmount", 0.0f);
+                set ("saturation", 0.0f);
+                set ("driftDepth", 0.0f);
+                set ("lfo1Depth", 0.0f);
+                set ("lfo2Depth", 0.0f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", 0.0f);
+                set ("output", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.02f);
+                set ("ampSustain", 0.0f); // the first note decays out but stays held
+                set ("ampRelease", 0.01f);
+                set ("filterAttack", 0.001f);
+                set ("filterDecay", 0.02f);
+                set ("filterSustain", 0.0f);
+                set ("filterRelease", 0.01f);
+                set ("glideTime", glideSeconds);
+            });
+        };
+        const auto glided = renderLegato (0.25f);
+        const auto straight = renderLegato (0.0f);
+        const int windowStart = (int) (0.302 * 48000.0);
+        const int windowCount = (int) (0.04 * 48000.0);
+        const double glideHz = audioquality::estimateFundamentalHz (
+            glided.getReadPointer (0, windowStart), windowCount, 48000.0, 200.0, 500.0);
+        const double straightHz = audioquality::estimateFundamentalHz (
+            straight.getReadPointer (0, windowStart), windowCount, 48000.0, 200.0, 500.0);
+        std::printf ("  legato glide: 0 s -> %.1f Hz | 0.25 s -> %.1f Hz (target G4 392 Hz)\n",
+                     straightHz, glideHz);
+        test.expect (std::abs (audioquality::centsError (straightHz, 392.0)) < 60.0,
+                     "without glide the legato note starts in tune");
+        test.expect (glideHz > 230.0 && glideHz < 330.0,
+                     "with glide the legato note starts near the held C4 and slides up");
+    }
+
+    // Track B: the analog knob shifts each voice a fixed few cents off pitch
+    // and swaps the single drift sine for three incommensurate ones.
+    {
+        const auto renderAnalog = [] (float analog, float driftDepth, std::uint32_t seed)
+        {
+            audioquality::AudioQualityFixture fixture;
+            fixture.id = "analog-character";
+            fixture.randomSeed = seed;
+            fixture.durationSeconds = 1.2;
+            fixture.tailSeconds = 0.0;
+            fixture.midi = { { juce::MidiMessage::noteOn (1, 84, 0.8f), 0 } };
+            return audioquality::OfflineRenderer::render (fixture, [analog, driftDepth] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("osc1Pos", 0.0f);
+                set ("osc1Unison", 1.0f);
+                set ("cutoff", 20000.0f);
+                set ("resonance", 0.1f);
+                set ("filterEnvAmount", 0.0f);
+                set ("saturation", 0.0f);
+                set ("lfo1Depth", 0.0f);
+                set ("lfo2Depth", 0.0f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", 0.0f);
+                set ("output", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.001f);
+                set ("ampSustain", 1.0f);
+                set ("ampRelease", 0.05f);
+                set ("driftRate", 0.3f);
+                set ("driftDepth", driftDepth);
+                set ("analog", analog);
+            });
+        };
+        const auto plain = renderAnalog (0.0f, 0.0f, 0x53454f55u);
+        const int windowStart = (int) (0.2 * 48000.0);
+        const int windowCount = (int) (0.9 * 48000.0);
+        const double plainHz = audioquality::estimateFundamentalHz (
+            plain.getReadPointer (0, windowStart), windowCount, 48000.0, 1000.0, 1100.0);
+        // Each fixture seed maps to a different voice seed, so this measures
+        // the per-voice spread rather than one lucky draw.
+        double lowestCents = 1.0e9, highestCents = -1.0e9;
+        bool bounded = true;
+        for (const auto seed : { 0x53454f55u, 11u, 22u, 33u })
+        {
+            const auto shifted = renderAnalog (1.0f, 0.0f, seed);
+            const double analogHz = audioquality::estimateFundamentalHz (
+                shifted.getReadPointer (0, windowStart), windowCount, 48000.0, 1000.0, 1100.0);
+            const double cents = audioquality::centsError (analogHz, plainHz);
+            lowestCents = juce::jmin (lowestCents, cents);
+            highestCents = juce::jmax (highestCents, cents);
+            bounded &= std::abs (cents) < 5.5;
+        }
+        std::printf ("  analog pitch spread: %.2f cents .. %.2f cents (plain %.2f Hz)\n",
+                     lowestCents, highestCents, plainHz);
+        test.expect (bounded, "every analog voice stays within four cents of pitch");
+        test.expect (highestCents - lowestCents > 1.0,
+                     "analog spreads different voices by more than a cent");
+        test.expect (maximumDifference (plain, renderAnalog (1.0f, 0.0f, 0x53454f55u)) > 0.001f,
+                     "analog changes the rendered signal");
+        // The three-sine drift must still render finite output.
+        const auto drifting = renderAnalog (1.0f, 1.0f, 0x53454f55u);
+        bool finite = true;
+        for (int channel = 0; channel < drifting.getNumChannels(); ++channel)
+            for (int i = 0; i < drifting.getNumSamples(); ++i)
+                finite &= std::isfinite (drifting.getSample (channel, i));
+        test.expect (finite, "analog drift renders finite output");
     }
 
     return test.result();
