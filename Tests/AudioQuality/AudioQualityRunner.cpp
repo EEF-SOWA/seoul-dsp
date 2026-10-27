@@ -1,6 +1,7 @@
 #include "OfflineRenderer.h"
 #include "QualityReport.h"
 #include "Metrics.h"
+#include "FixtureManifest.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_cryptography/juce_cryptography.h>
@@ -74,42 +75,12 @@ bool parseOptions (int argc, char** argv, Options& options)
     return options.manifest.existsAsFile() && outputValue.isNotEmpty();
 }
 
-const juce::var getProperty (juce::DynamicObject* object, const char* name, const juce::var& fallback = {})
+juce::String fixtureStateHash (const AudioQualityFixture& fixture, const FixtureState& state)
 {
-    return object != nullptr ? object->getProperty (name) : fallback;
-}
-
-AudioQualityFixture fixtureFromVar (const juce::var& value)
-{
-    AudioQualityFixture fixture;
-    if (auto* object = value.getDynamicObject())
-    {
-        fixture.id = getProperty (object, "id", "unnamed").toString();
-        fixture.sampleRate = (double) getProperty (object, "sampleRate", 48000).operator double();
-        fixture.blockSize = (int) getProperty (object, "blockSize", 128);
-        fixture.channels = (int) getProperty (object, "channels", 2);
-        fixture.durationSeconds = (double) getProperty (object, "durationSeconds", 2.0);
-        fixture.tailSeconds = (double) getProperty (object, "tailSeconds", 0.5);
-        fixture.randomSeed = (std::uint32_t) (int64_t) getProperty (object, "seed", 0x53454f55);
-        if (auto* midi = getProperty (object, "midi").getArray())
-            for (const auto& event : *midi)
-                if (auto* eventObject = event.getDynamicObject())
-                {
-                    const auto type = getProperty (eventObject, "type").toString();
-                    const auto note = (int) getProperty (eventObject, "note", 60);
-                    const auto velocity = (float) getProperty (eventObject, "velocity", 0.8);
-                    const auto sample = (int) getProperty (eventObject, "sample", 0);
-                    auto message = type == "noteOff" ? juce::MidiMessage::noteOff (1, note)
-                                                       : juce::MidiMessage::noteOn (1, note, velocity);
-                    fixture.midi.push_back ({ message, sample });
-                }
-    }
-    return fixture;
-}
-
-juce::String fixtureStateHash (const AudioQualityFixture& fixture)
-{
-    juce::String text = fixture.id + ":" + juce::String (fixture.sampleRate, 3)
+    // The applied settings belong in the hash. Without them a golden recorded
+    // with unison at one voice would still "pass" against a render at eight,
+    // because every other input to the render is identical.
+    juce::String text = describeState (state) + "|" + fixture.id + ":" + juce::String (fixture.sampleRate, 3)
                       + ":" + juce::String (fixture.blockSize)
                       + ":" + juce::String (fixture.channels)
                       + ":" + juce::String (fixture.durationSeconds, 3)
@@ -131,16 +102,6 @@ bool writeAudioFile (const juce::File& file, const juce::AudioBuffer<float>& aud
                                                          .withBitsPerSample (24);
     auto writer = format.createWriterFor (stream, options);
     return writer != nullptr && writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
-}
-
-bool containsGroup (const juce::var& value, const juce::String& group)
-{
-    if (auto* groups = value.getDynamicObject() != nullptr
-                    ? value.getDynamicObject()->getProperty ("groups").getArray() : nullptr)
-        for (const auto& item : *groups)
-            if (item.toString() == group)
-                return true;
-    return false;
 }
 
 struct GoldenSpec
@@ -224,63 +185,6 @@ juce::AudioBuffer<float> readAudioFile (const juce::File& file, double& sampleRa
     return result;
 }
 
-std::vector<AudioQualityFixture> expandFixtures (const AudioQualityFixture& source,
-                                                  const juce::String& matrix)
-{
-    const std::vector<double> sampleRates = matrix == "full"
-        ? std::vector<double> { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 }
-        : std::vector<double> { 48000.0 };
-    const std::vector<int> blockSizes = matrix == "full"
-        ? std::vector<int> { 16, 32, 64, 128, 256, 512, 1024, 2048 }
-        : std::vector<int> { 64, 128, 512 };
-    const std::vector<int> channels = { 1, 2 };
-    std::vector<AudioQualityFixture> result;
-    std::size_t variantIndex = 0;
-    for (const auto sampleRate : sampleRates)
-        for (const auto blockSize : blockSizes)
-            for (const auto channelCount : channels)
-            {
-                auto fixture = source;
-                fixture.sampleRate = sampleRate;
-                fixture.blockSize = blockSize;
-                fixture.channels = channelCount;
-                fixture.id = source.id + "__sr" + juce::String ((int) std::llround (sampleRate))
-                           + "_bs" + juce::String (blockSize) + "_ch" + juce::String (channelCount);
-
-                if (matrix == "full" && ! fixture.midi.empty())
-                {
-                    // Keep the event's block index (and therefore its musical
-                    // timing) while cycling the remainder through the three
-                    // callback-boundary positions. Across the full matrix this
-                    // covers offset 0, block-1, and block/3 without tripling
-                    // the matrix size.
-                    const std::array<int, 3> remainders { 0, juce::jmax (0, blockSize - 1), blockSize / 3 };
-                    const auto boundaryMode = (int) (variantIndex % remainders.size());
-                    for (std::size_t eventIndex = 0; eventIndex < fixture.midi.size(); ++eventIndex)
-                    {
-                        auto& event = fixture.midi[eventIndex];
-                        if (event.sampleOffset <= 0)
-                            continue;
-                        const auto blockIndex = event.sampleOffset / blockSize;
-                        event.sampleOffset = blockIndex * blockSize
-                                           + remainders[(eventIndex + (std::size_t) boundaryMode) % remainders.size()];
-                    }
-                    fixture.id << "_b" << boundaryMode;
-                }
-
-                const auto totalSamples = (int) std::llround ((fixture.durationSeconds + fixture.tailSeconds)
-                                                               * fixture.sampleRate);
-                if (matrix == "full" && totalSamples > 0 && totalSamples % fixture.blockSize == 0)
-                {
-                    // Force the renderer to exercise its short final block.
-                    fixture.durationSeconds += 1.0 / fixture.sampleRate;
-                    fixture.id << "_irr";
-                }
-                result.push_back (std::move (fixture));
-                ++variantIndex;
-            }
-    return result;
-}
 }
 
 int main (int argc, char** argv)
@@ -296,12 +200,17 @@ int main (int argc, char** argv)
         return 2;
     if (! options.outputDirectory.createDirectory().wasOk())
         return 2;
-    const auto parsed = juce::JSON::parse (options.manifest);
-    auto* root = parsed.getDynamicObject();
-    const auto schemaVersion = root != nullptr ? (int) root->getProperty ("schemaVersion") : 0;
-    auto* fixtures = root != nullptr ? root->getProperty ("fixtures").getArray() : nullptr;
-    if (schemaVersion != 1 || fixtures == nullptr)
+    FixtureManifest manifest;
+    std::vector<ManifestError> manifestErrors;
+    if (! manifest.load (options.manifest, manifestErrors))
+    {
+        // A manifest that cannot be read is not a quality result. Exit 2 keeps
+        // it distinct from "rendered, gate failed" (exit 1).
+        for (const auto& error : manifestErrors)
+            std::cerr << "MANIFEST " << error.where() << "\n";
         return 2;
+    }
+    const auto schemaVersion = manifest.schemaVersion();
 
     juce::StringArray failures;
     juce::StringArray passes;
@@ -312,20 +221,39 @@ int main (int argc, char** argv)
     const auto goldenEntries = loadGoldenEntries (options.manifest);
     int fixtureCount = 0;
     int finiteFailureCount = 0;
-    for (const auto& fixtureValue : *fixtures)
+    for (const auto& entry : manifest.fixtures())
     {
-        const auto baseFixture = fixtureFromVar (fixtureValue);
-        if (baseFixture.id.isEmpty())
+        if (options.fixtureId.isNotEmpty() && entry.audio.id != options.fixtureId)
             continue;
-        if (options.fixtureId.isNotEmpty() && baseFixture.id != options.fixtureId)
-            continue;
-        if (options.fixtureGroup.isNotEmpty() && ! containsGroup (fixtureValue, options.fixtureGroup))
+        if (options.fixtureGroup.isNotEmpty() && ! entry.groups.contains (options.fixtureGroup))
             continue;
 
-        for (const auto& fixture : expandFixtures (baseFixture, options.matrix))
+        for (const auto& fixture : expandFixtures (entry.audio, options.matrix))
         {
             ++fixtureCount;
-            const auto rendered = OfflineRenderer::render (fixture, {});
+            // The state is applied through the same helper the distinctness
+            // gate uses, so the gate cannot vouch for a pipeline the runner
+            // does not run.
+            juce::String stateError;
+            const auto configure = [&] (HybridWavetableAudioProcessor& processor)
+            {
+                ParameterIndex index (processor);
+                applyManifestState (processor, entry, index, stateError);
+            };
+            const auto rendered = entry.state.hasAutomation()
+                ? OfflineRenderer::render (fixture, configure,
+                                           [&] (HybridWavetableAudioProcessor& processor, int blockIndex)
+                                           {
+                                               ParameterIndex index (processor);
+                                               applyAutomationForBlock (processor, entry.state, index,
+                                                                        blockIndex, stateError);
+                                           })
+                : OfflineRenderer::render (fixture, configure);
+            if (stateError.isNotEmpty())
+            {
+                failures.add (fixture.id + " (" + stateError + ")");
+                continue;
+            }
             QualityReportData report;
             report.fixtureId = fixture.id;
             report.manifestSchemaVersion = schemaVersion;
@@ -336,10 +264,11 @@ int main (int argc, char** argv)
             report.seed = fixture.randomSeed;
             report.durationSeconds = fixture.durationSeconds;
             report.tailSeconds = fixture.tailSeconds;
+            report.appliedState = describeState (entry.state);
             report.metrics = measureAudio (rendered, fixture.sampleRate);
             if (! report.metrics.finite)
                 ++finiteFailureCount;
-            report.parameterStateHash = fixtureStateHash (fixture);
+            report.parameterStateHash = fixtureStateHash (fixture, entry.state);
 
             const auto* golden = findGolden (goldenEntries, fixture.id);
             juce::AudioBuffer<float> goldenAudio;

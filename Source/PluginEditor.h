@@ -2,11 +2,25 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "EditorTypes.h"
+#include "DesignTokens.h"
 #include <deque>
 
 #if defined(MELATONIN_INSPECTOR_ENABLED)
 #include <melatonin_inspector/melatonin_inspector.h>
 #endif
+
+// Builds a JUCE font from a design token spec. A null family means the
+// system default face.
+inline juce::Font tokenFont (const seoului::design::type::FontSpec& spec)
+{
+    auto options = juce::FontOptions().withStyle (spec.style).withHeight (spec.height)
+                       .withKerningFactor (spec.kerning);
+    if (spec.family != nullptr)
+        options = options.withName (spec.family);
+    if (spec.horizontalScale != 1.0f)
+        options = options.withHorizontalScale (spec.horizontalScale);
+    return juce::Font (options);
+}
 
 class WavetableEditorComponent : public juce::Component
 {
@@ -17,7 +31,12 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     // Presentation state is pushed by the owning editor; audio behaviour and
     // the control set never change with the selected type.
-    void setSkin (const seoului::Skin& skinToUse) { skin = &skinToUse; repaint(); }
+    void setSkin (const seoului::Skin& skinToUse)
+    {
+        skin = &skinToUse;
+        theme = seoului::design::themeFor (*skin);
+        repaint();
+    }
 
     // Edit-history snapshots of frame 0 (the only frame this editor draws).
     void pushUndoSnapshot();
@@ -30,6 +49,7 @@ private:
 
     HybridWavetableAudioProcessor& processor;
     const seoului::Skin* skin = &seoului::skins()[(size_t) 0];
+    seoului::design::Theme theme = seoului::design::themeFor (seoului::skins()[(size_t) 0]);
     std::deque<std::array<float, WavetableData::tableSize>> undoStack, redoStack;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WavetableEditorComponent)
 };
@@ -46,6 +66,21 @@ public:
         setMouseDragSensitivity (250 * ((e.mods.isShiftDown() || e.mods.isAltDown()) ? 4 : 1));
         juce::Slider::mouseDrag (e);
     }
+
+    // Drags snap to this step (whole semitones, whole unison voices) unless
+    // Shift or Alt is held, which keeps continuous fine adjustment available.
+    void setDragSnap (double step) noexcept { dragSnap = step; }
+
+    double snapValue (double attemptedValue, DragMode dragMode) override
+    {
+        const auto mods = juce::ModifierKeys::currentModifiers;
+        if (dragSnap > 0.0 && dragMode != notDragging && ! (mods.isShiftDown() || mods.isAltDown()))
+            return std::round (attemptedValue / dragSnap) * dragSnap;
+        return attemptedValue;
+    }
+
+private:
+    double dragSnap = 0.0;
 };
 
 // Compact output level meter with a clip indicator (Plan C UX-2). The audio
@@ -59,7 +94,15 @@ public:
     explicit OutputMeterComponent (HybridWavetableAudioProcessor& p) : processor (p)
     {
         setTooltip ("Output level. Click to clear the clip indicator.");
-        startTimerHz (30);
+        startTimerHz (seoului::design::meter::refreshHz);
+    }
+
+    // The meter reads the same semantic roles as every other component, so
+    // it restyles with the skin instead of carrying its own palette.
+    void setTheme (const seoului::design::Theme& newTheme)
+    {
+        theme = newTheme;
+        repaint();
     }
 
     void mouseDown (const juce::MouseEvent&) override
@@ -72,30 +115,31 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto area = getLocalBounds().toFloat();
-        g.setColour (juce::Colour (0xff0e1116));
-        g.fillRoundedRectangle (area, 4.0f);
-        g.setColour (juce::Colour (0xff2a3038));
-        g.drawRoundedRectangle (area.reduced (0.5f), 4.0f, 1.0f);
+        g.setColour (juce::Colour (theme.meterTrack));
+        g.fillRoundedRectangle (area, seoului::design::meter::corner);
+        g.setColour (juce::Colour (theme.panelLine));
+        g.drawRoundedRectangle (area.reduced (0.5f), seoului::design::meter::corner, 1.0f);
 
-        auto label = area.removeFromLeft (28.0f);
-        g.setColour (juce::Colour (0xff9aa4b2));
-        g.setFont (juce::Font (juce::FontOptions {}.withHeight (10.0f).withStyle ("Bold")));
+        auto label = area.removeFromLeft (seoului::design::meter::labelWidth);
+        g.setColour (juce::Colour (theme.meterLabel));
+        g.setFont (tokenFont (seoului::design::type::caption));
         g.drawText ("OUT", label, juce::Justification::centred);
-
-        auto led = area.removeFromRight (38.0f).reduced (3.0f);
-        g.setColour (clipShown ? juce::Colour (0xffff5a4a) : juce::Colour (0xff232a33));
-        g.fillRoundedRectangle (led, 3.0f);
-        g.setColour (juce::Colour (0xff0b0e12));
+        auto led = area.removeFromRight (seoului::design::meter::ledWidth)
+                       .reduced (seoului::design::meter::ledInset);
+        g.setColour (clipShown ? juce::Colour (theme.meterClip) : juce::Colour (theme.meterLedOff));
+        g.fillRoundedRectangle (led, seoului::design::meter::ledCorner);
+        g.setColour (juce::Colour (theme.meterLedText));
         g.drawText ("CLIP", led, juce::Justification::centred);
 
-        auto bar = area.reduced (4.0f, 6.0f);
-        g.setColour (juce::Colour (0xff1b2129));
-        g.fillRoundedRectangle (bar, 2.0f);
-        const auto proportion = juce::jlimit (0.0f, 1.0f, (displayDb + 60.0f) / 60.0f);
+        auto bar = area.reduced (seoului::design::meter::barInsetX, seoului::design::meter::barInsetY);
+        g.setColour (juce::Colour (theme.backgroundBottom));
+        g.fillRoundedRectangle (bar, seoului::design::meter::barCorner);
+        const auto proportion = juce::jlimit (0.0f, 1.0f, (displayDb - seoului::design::meter::floorDb)
+                                            / -seoului::design::meter::floorDb);
         if (proportion > 0.0f)
         {
-            g.setColour (displayDb > -0.5f ? juce::Colour (0xffff5a4a) : juce::Colour (0xff39b27b));
-            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * proportion), 2.0f);
+            g.setColour (displayDb > -0.5f ? juce::Colour (theme.meterClip) : juce::Colour (theme.meterSafe));
+            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * proportion), seoului::design::meter::barCorner);
         }
     }
 
@@ -105,7 +149,7 @@ private:
         const auto peak = processor.outputPeakLevel();
         const auto peakDb = peak > 1.0e-6f ? juce::Decibels::gainToDecibels (peak) : -100.0f;
         // Fast attack, slow release, so a short peak stays visible.
-        const auto next = juce::jmax (peakDb, displayDb - 1.5f);
+        const auto next = juce::jmax (peakDb, displayDb - seoului::design::meter::releasePerFrame);
         const auto clip = processor.outputClipActive();
         const bool changed = std::abs (next - displayDb) > 0.25f || clip != clipShown;
         displayDb = next;
@@ -115,13 +159,14 @@ private:
     }
 
     HybridWavetableAudioProcessor& processor;
+    seoului::design::Theme theme = seoului::design::themeFor (seoului::skins()[(size_t) 0]);
     float displayDb = -100.0f;
     bool clipShown = false;
 };
 
 // The editor renders one of 90 user-selectable types: 30 skins, 30 layouts
 // (6 skeletons x 5 densities) and 30 curated skin+layout pairings. The look
-// and feel is parameterised by the active skin so every knob, button and
+// and feel is parameterised by the active theme so every knob, button and
 // combo restyles together; audio parameters stay identical in all types.
 class CyberpunkLookAndFeel final : public juce::LookAndFeel_V4
 {
@@ -139,6 +184,7 @@ public:
 
 private:
     seoului::Skin currentSkin = seoului::skins()[(size_t) 0];
+    seoului::design::Theme theme = seoului::design::themeFor (seoului::skins()[(size_t) 0]);
     bool alwaysShowValues = false;
     juce::Colour c (std::uint32_t argb) const { return juce::Colour (argb); }
 };
@@ -158,10 +204,24 @@ public:
     // state and the preset schema are untouched.
     void toggleAB();
 
+    // The lower page area switches between the envelopes and four pages that
+    // hold every parameter the main knob row has no room for, so no parameter
+    // is reachable only through host automation.
+    static constexpr int pageCount = 5; // Env, Osc, Mod, FX, Arp
+    void setActivePage (int page);
+    int getActivePage() const noexcept { return activePage; }
+
 private:
     // Rebuilds the item menu for one bank (0 skins, 1 layouts, 2 curated).
     void populateUiTypeItems (int bank);
     void applyFactoryPresetStep (int step);
+    void bindPageSlider (FineSlider& slider, int page, const juce::String& parameterID,
+                         const juce::String& shortName, const juce::String& tooltip);
+    void bindPageCombo (juce::ComboBox& box, int page, const juce::String& parameterID,
+                        const juce::StringArray& items, const juce::String& tooltip);
+    void layoutPageArea (juce::Rectangle<int> area);
+    std::vector<juce::Component*> pageKnobs (int page);
+    std::vector<juce::Component*> pageStrip (int page);
 
     HybridWavetableAudioProcessor& processor;
    CyberpunkLookAndFeel lookAndFeel;
@@ -191,7 +251,25 @@ std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a1, a2, a3
     WavetableEditorComponent wavetableEditor;
     OutputMeterComponent outputMeter;
 
+    // Page area. Declared after the main controls so the page attachments are
+    // destroyed before the sliders they drive.
+    std::array<juce::TextButton, pageCount> pageTabs;
+    int activePage = 0;
+    std::array<FineSlider, 12> oscPageKnobs;   // level, tune, unison, spread x 3
+    std::array<FineSlider, 7> modPageKnobs;    // LFO rate/depth x 2, drift, random phase
+    std::array<FineSlider, 7> fxPageKnobs;     // delay x 3, reverb x 3, width
+    std::array<FineSlider, 2> arpPageKnobs;    // rate, gate
+    juce::ComboBox lfo1Destination, lfo2Destination, saturationQuality, arpPattern;
+    juce::TextButton arpEnabledButton { "Arp Off" };
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> pageSliderAttachments;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> pageComboAttachments;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> arpEnabledAttachment;
+    juce::Rectangle<int> pageArea;
+    // Wave, knob band and page panels, painted from the laid-out geometry.
+    std::array<juce::Rectangle<float>, 3> panelRects;
+
     const seoului::Skin* activeSkin = &seoului::skins()[(size_t) 0];
+    seoului::design::Theme activeTheme = seoului::design::themeFor (seoului::skins()[(size_t) 0]);
     seoului::Layout activeLayout = seoului::layouts()[(size_t) 0];
     int uiType = 0;
     int uiTypeBank = -1; // bank currently loaded into uiTypeMenu

@@ -29,7 +29,7 @@ int main (int argc, char** argv)
     // Modes:
     //   default / argc==1            -> single snapshot of the current type
     //   --all <dir> [w] [h]          -> render all 90 types into <dir>/type-NN.png
-    //   <path> [w] [h] [type]        -> single snapshot of one type
+    //   <path> [w] [h] [type] [page] -> single snapshot of one type and page (0 Env .. 4 Arp)
     const juce::String firstArg = argc > 1 ? juce::String (argv[1]) : juce::String();
     int width = 1120;
     int height = 760;
@@ -75,6 +75,9 @@ int main (int argc, char** argv)
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
     if (editor == nullptr)
         return 2;
+    if (argc > 5)
+        if (auto* typedEditor = dynamic_cast<HybridWavetableAudioProcessorEditor*> (editor.get()))
+            typedEditor->setActivePage (std::atoi (argv[5]));
     for (int i = 0; i < editor->getNumChildComponents(); ++i)
         if (auto* combo = dynamic_cast<juce::ComboBox*> (editor->getChildComponent (i)))
         {

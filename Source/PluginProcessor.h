@@ -89,6 +89,10 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMasterWidth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedOutputGain;
     bool effectSmoothersNeedInitialisation = true;
+    // Voice smoothers snap on the same edges: the first block after prepare,
+    // and the first block after a state restore. Both are moments where the
+    // parameter values changed outside the audio callback.
+    bool voiceSmoothersNeedResync = true;
 
     std::array<float, 128> heldNoteVelocity {};
     int arpActiveNote = -1, arpStep = 0, arpSamplesUntilStep = 0, arpSamplesUntilGateOff = -1;

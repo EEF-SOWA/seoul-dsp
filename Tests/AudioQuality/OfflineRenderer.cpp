@@ -19,9 +19,16 @@ juce::AudioBuffer<float> OfflineRenderer::render (const AudioQualityFixture& fix
     HybridWavetableAudioProcessor processor (fixture.randomSeed);
     const auto busSet = channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
     processor.setBusesLayout ({ {}, busSet });
-    processor.prepareToPlay (sampleRate, blockSize);
+    // Configure before preparing. prepareToPlay() seeds every smoother - the
+    // output gain, master width and the voice parameters - from whatever the
+    // processor holds at that moment, so applying the preset afterwards left
+    // each of them ramping from its default for the first 50 ms while the note
+    // was already sounding. That made the first 50 ms of every render up to
+    // 12 dB hot and made onset measurements depend on the render order rather
+    // than on the patch.
     if (configure)
         configure (processor);
+    processor.prepareToPlay (sampleRate, blockSize);
 
     std::vector<MidiEventSpec> events = fixture.midi;
     std::stable_sort (events.begin(), events.end(), [] (const auto& lhs, const auto& rhs)

@@ -15,6 +15,9 @@ struct QualityReportData
     int channels = 2;
     std::uint32_t seed = 0;
     juce::String parameterStateHash;
+    // Human-readable list of the settings that produced this render, so a
+    // report says what was tested instead of only how it measured.
+    juce::String appliedState;
     double durationSeconds = 0.0;
     double tailSeconds = 0.0;
     AudioMetrics metrics;

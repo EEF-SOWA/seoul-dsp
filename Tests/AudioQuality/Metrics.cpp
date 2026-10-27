@@ -178,7 +178,11 @@ AudioMetrics measureAudio (const juce::AudioBuffer<float>& buffer, double sample
                     const auto value = weighted[(size_t) (start + i) * (size_t) channels + (size_t) channel];
                     energy += value * value;
                 }
-            energy /= (double) (blockSize * channels);
+            // BS.1770 sums channel mean squares (G = 1 per channel for L/R); it
+            // does not average them. Dividing by the channel count as well read
+            // every stereo render 3.01 dB quieter than it is, which quietly
+            // invalidated every loudness figure measured through this meter.
+            energy /= (double) blockSize;
             const auto lufs = -0.691 + 10.0 * std::log10 (std::max (energy, floorPower));
             if (lufs > -70.0)
                 blockLoudness.push_back (lufs);

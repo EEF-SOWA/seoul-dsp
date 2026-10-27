@@ -120,6 +120,10 @@ void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const Wave
     initialiseSmoother (smoothedFilterEnvAmount, "filterEnvAmount", 0.5f);
     smoothedPitchBend.reset (sr, 0.005);
     smoothedPitchBend.setCurrentAndTargetValue (0.0f);
+    // The parameters read above are whatever the host held at prepare() time.
+    // Anything written between prepare() and the first block must not fade in,
+    // so the first block re-reads them and snaps instead of ramping.
+    smoothersNeedResync = true;
 
     paramCache.clear();
     for (const char* id : {
@@ -274,6 +278,27 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         filterFadeSamplesRemaining = filterFadeLength;
     }
     
+    // A value written before this block (state restore, first block after
+    // prepare, an offline fixture configuring itself) must be heard at once.
+    // Snapping the current value to the target on that one block is what makes
+    // a loaded session render exactly as it was saved; without it every smoother
+    // fades in from the value it happened to hold at prepare() time.
+    if (smoothersNeedResync)
+    {
+        smoothersNeedResync = false;
+        smoothedCutoff.setCurrentAndTargetValue (cutoff->load());
+        smoothedResonance.setCurrentAndTargetValue (SeoulDSPQuality::filterResonanceQ (resonance->load()));
+        smoothedOsc1Level.setCurrentAndTargetValue (param ("osc1Level")->load());
+        smoothedOsc2Level.setCurrentAndTargetValue (param ("osc2Level")->load());
+        smoothedOsc3Level.setCurrentAndTargetValue (param ("osc3Level")->load());
+        smoothedSaturation.setCurrentAndTargetValue (juce::jlimit (0.0f, 1.0f, sat->load()));
+        smoothedFilterDrive.setCurrentAndTargetValue (drive->load());
+        smoothedWavetable1.setCurrentAndTargetValue (wt1->load());
+        smoothedWavetable2.setCurrentAndTargetValue (wt2->load());
+        smoothedWavetable3.setCurrentAndTargetValue (wt3->load());
+        smoothedFilterEnvAmount.setCurrentAndTargetValue (envAmount != nullptr ? envAmount->load() : 0.5f);
+    }
+
     // Update smoothed parameter targets
     smoothedCutoff.setTargetValue (cutoff->load());
     smoothedResonance.setTargetValue (SeoulDSPQuality::filterResonanceQ (resonance->load()));
@@ -328,9 +353,16 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     lfo1ShapePending = requestedShape1 != lfo1Shape ? requestedShape1 : -1;
     lfo2ShapePending = requestedShape2 != lfo2Shape ? requestedShape2 : -1;
     const float driftIncrement = driftRateHz / (float) sampleRate;
-    const float osc1SpreadValue = -osc1Spread->load();
+    // Spread is a magnitude, not a signed pan. makeUnisonLayout clamps it to
+    // [0, 1], so negating it here silenced the stereo image entirely: osc 1
+    // (and osc 3 on even notes) rendered mono no matter what the user dialled
+    // in. Only osc 2, which was not negated, could pan. Osc 3 keeps its
+    // alternating character by flipping the bank's phase rather than the
+    // spread, which is done inside the bank.
+    const float osc1SpreadValue = osc1Spread->load();
     const float osc2SpreadValue = osc2Spread->load();
-    const float osc3SpreadValue = ((midiNote & 1) == 0 ? -1.0f : 1.0f) * osc3Spread->load();
+    const float osc3SpreadValue = osc3Spread->load();
+    const float osc3PhaseFlip = (midiNote & 1) == 0 ? -1.0f : 1.0f;
     const float osc1DetuneScaled = osc1Detune * keyTrackScale;
     const float osc2DetuneScaled = osc2Detune * keyTrackScale;
     const float osc3DetuneScaled = osc3Detune * keyTrackScale;
@@ -460,8 +492,13 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
             osc3Bank.processStereo (*table, osc3Count, noteHz * osc3Ratio * pitchRatio,
                                     wavetable3 + positionOffset, osc3DetuneScaled,
                                     osc3SpreadValue, osc3Left, osc3Right);
-        float left = (osc1Left * l1 + osc2Left * l2 + osc3Left * l3) / 3.0f;
-        float right = (osc1Right * l1 + osc2Right * l2 + osc3Right * l3) / 3.0f;
+        // Osc 3 alternates which side leads between even and odd notes. This
+        // used to be folded into the spread sign, which the layout clamped away,
+        // so the alternation was inaudible and the oscillator was mono.
+        const float osc3LeftOut = osc3PhaseFlip < 0.0f ? osc3Right : osc3Left;
+        const float osc3RightOut = osc3PhaseFlip < 0.0f ? osc3Left : osc3Right;
+        float left = (osc1Left * l1 + osc2Left * l2 + osc3LeftOut * l3) / 3.0f;
+        float right = (osc1Right * l1 + osc2Right * l2 + osc3RightOut * l3) / 3.0f;
         const float filterInputLeft = left;
         const float filterInputRight = right;
         float filteredLeft = voiceFilterLeft.process (filterInputLeft);

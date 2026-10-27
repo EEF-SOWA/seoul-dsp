@@ -59,8 +59,15 @@ public:
                   const std::atomic<float>* glideFromHz = nullptr);
     void renderNextBlock (juce::AudioBuffer<float>&, int startSample, int numSamples) override;
     int getSaturationLatencySamples() const noexcept { return saturationStage.getLatencySamples(); }
+    // Snaps every smoother to the live parameter value on the next block. Called
+    // after prepare() and after a state restore, so a value written before the
+    // first audio block (a session loading, an editor opening mid-sweep, a
+    // renderer configuring a fixture) is heard at once instead of fading in
+    // over the 50 ms smoothing ramp.
+    void resyncSmoothedValues() noexcept { smoothersNeedResync = true; }
 private:
     juce::AudioProcessorValueTreeState& params;
+    bool smoothersNeedResync = false;
     OscillatorUnisonBank osc1Bank, osc2Bank, osc3Bank;
     // Parameter smoothing: eliminates zipper noise (50ms ramp)
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedCutoff;

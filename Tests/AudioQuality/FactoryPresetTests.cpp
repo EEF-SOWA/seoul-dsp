@@ -37,7 +37,7 @@
 namespace
 {
 constexpr double kSampleRate = 48000.0;
-constexpr int kPresetCount = 11;
+constexpr int kPresetCount = 12;
 constexpr std::uint32_t kSeed = 0x50524553u;   // "PRES"
 
 struct RenderedPreset
