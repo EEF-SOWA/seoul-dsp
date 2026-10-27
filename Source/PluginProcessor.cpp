@@ -13,7 +13,7 @@ namespace
         "ampSustain", "ampRelease", "filterAttack", "filterDecay",
         "filterSustain", "filterRelease" };
     constexpr int wavetableStateVersion = 1;
-    constexpr int factoryPresetCount = 11;
+    constexpr int factoryPresetCount = 12;
 
     std::uint32_t splitMix32 (std::uint32_t value) noexcept
     {
@@ -68,7 +68,36 @@ namespace
         // body and a high one is a bright lead, which is how the names below use
         // them.
         static const std::array<FactoryPreset, factoryPresetCount> presets {{
-            // 1. NEON PULSE - the bright lead that names the instrument. Bright
+            // 1. INIT - the patch a new instance opens with, and the one the
+            // quality gate measures. Deliberately plain: one oscillator, no
+            // detune, no sub, filter wide open and only just past critical
+            // damping, honest volume. A synth is judged first on what it does
+            // with nothing chosen, so this has to be a clean reference rather
+            // than a personality.
+            //
+            // Position 0.6667 is frame 10 of 15 (rolloff exponent 1.066, the
+            // closest the bank gets to 1/h while still low). The bank is a
+            // deliberate round-to-bright sweep and no frame is a true sawtooth:
+            // evenBias reaches 1.0 only at frame 0, where the rolloff is 2.6.
+            // Canonical saw/square shapes need their own bank, which is recorded
+            // as a Phase 2 item rather than smuggled in by bending this curve -
+            // every existing preset is voiced against the current sweep.
+            //
+            // Cutoff 20 kHz with Q 0.707 means the filter is transparent at
+            // this pitch: what the gate measures is the oscillator, not a
+            // filter corner. Saturation 0 and drive 0 keep the harmonic series
+            // untouched for the same reason. Output -18 dBFS is the level of a
+            // clean single saw that leaves room for chords without clipping.
+            { /*osc1Pos*/ 0.6667f, /*osc2Pos*/ 0.0f, /*osc3Pos*/ 0.0f,
+              /*osc1Level*/ 1.0f, /*osc2Level*/ 0.0f, /*osc3Level*/ 0.0f,
+              /*osc1Tune*/ 0.0f, /*osc2Tune*/ 0.0f, /*osc3Tune*/ 0.0f,
+              /*filterType*/ 0, /*filterSlope*/ 3,
+              /*cutoff*/ 20000.0f, /*resonance*/ knobForQ (0.707f), /*filterDrive*/ 0.0f,
+              /*saturation*/ 0.0f, /*output*/ -18.0f,
+              /*ampAttack*/ 0.005f, /*ampDecay*/ 0.0f, /*ampSustain*/ 1.0f, /*ampRelease*/ 0.05f,
+              /*filterAttack*/ 0.005f, /*filterDecay*/ 0.0f, /*filterSustain*/ 1.0f, /*filterRelease*/ 0.05f },
+
+            // 2. NEON PULSE - the bright lead that names the instrument. Bright
             // position, 24 dB/oct opening, resonant but controlled, medium drive.
             { /*osc1Pos*/ 0.78f, /*osc2Pos*/ 0.52f, /*osc3Pos*/ 0.31f,
               /*osc1Level*/ 1.0f, /*osc2Level*/ 0.42f, /*osc3Level*/ 0.18f,
@@ -79,7 +108,7 @@ namespace
               /*ampAttack*/ 0.006f, /*ampDecay*/ 0.32f, /*ampSustain*/ 0.72f, /*ampRelease*/ 0.28f,
               /*filterAttack*/ 0.004f, /*filterDecay*/ 0.30f, /*filterSustain*/ 0.34f, /*filterRelease*/ 0.30f },
 
-            // 2. CHROME PLUCK - short, metallic, bright. The envelope is the
+            // 3. CHROME PLUCK - short, metallic, bright. The envelope is the
             // instrument here: fast attack, no sustain, so it reads as struck.
             { 0.88f, 0.64f, 0.40f,
               1.0f, 0.30f, 0.12f,
@@ -90,7 +119,7 @@ namespace
               0.002f, 0.14f, 0.10f, 0.22f,
               0.002f, 0.10f, 0.06f, 0.18f },
 
-            // 3. VOID GLASS - the softest entry. Round position, slow everything,
+            // 4. VOID GLASS - the softest entry. Round position, slow everything,
             // almost no drive: a wide soft pad that sits under everything.
             { 0.06f, 0.18f, 0.10f,
               0.85f, 0.55f, 0.40f,
@@ -101,7 +130,7 @@ namespace
               0.85f, 2.20f, 0.85f, 2.60f,
               0.70f, 1.80f, 0.45f, 2.40f },
 
-            // 4. LASER PAD - bright and glassy but sustained. Saw position, open
+            // 5. LASER PAD - bright and glassy but sustained. Saw position, open
             // filter, slow swell: the wide bright counterpart to VOID GLASS.
             { 0.72f, 0.84f, 0.60f,
               0.80f, 0.62f, 0.45f,
@@ -112,7 +141,7 @@ namespace
               0.60f, 1.60f, 0.78f, 1.90f,
               0.90f, 1.40f, 0.55f, 1.70f },
 
-            // 5. ACID VECTOR - the one that has to earn its name. Round
+            // 6. ACID VECTOR - the one that has to earn its name. Round
             // position for a hollow saw, high resonance, 18 dB/oct, envelope on
             // the filter hard: a resonant bass line that opens as it decays.
             { 0.22f, 0.34f, 0.14f,
@@ -124,7 +153,7 @@ namespace
               0.004f, 0.30f, 0.35f, 0.18f,
               0.003f, 0.22f, 0.08f, 0.16f },
 
-            // 6. NIGHT DRIVE - overdriven and dark. Closed low-pass, heavy
+            // 7. NIGHT DRIVE - overdriven and dark. Closed low-pass, heavy
             // drive, fast: a distorted lead that stays focused.
             { 0.34f, 0.48f, 0.26f,
               1.0f, 0.48f, 0.22f,
@@ -135,7 +164,7 @@ namespace
               0.004f, 0.24f, 0.68f, 0.26f,
               0.006f, 0.26f, 0.30f, 0.24f },
 
-            // 7. STATIC BLOOM - filtered noise-like pad. Bright position, strong
+            // 8. STATIC BLOOM - filtered noise-like pad. Bright position, strong
             // low-pass, slow everything, wide: the sound of a system waking up.
             { 0.66f, 0.74f, 0.58f,
               0.75f, 0.58f, 0.42f,
@@ -146,7 +175,7 @@ namespace
               1.20f, 3.00f, 0.90f, 3.20f,
               1.60f, 2.60f, 0.40f, 2.80f },
 
-            // 8. GHOST FM - hollow, tonal, low. Round position, detuned stack,
+            // 9. GHOST FM - hollow, tonal, low. Round position, detuned stack,
             // band-pass to leave a formant: an electric-piano-adjacent tone.
             { 0.30f, 0.38f, 0.26f,
               0.90f, 0.66f, 0.50f,
@@ -157,7 +186,7 @@ namespace
               0.010f, 0.90f, 0.40f, 0.90f,
               0.020f, 0.70f, 0.25f, 0.80f },
 
-            // 9. CIRCUIT BASS - the deep one. Very low cutoff, high resonance so
+            // 10. CIRCUIT BASS - the deep one. Very low cutoff, high resonance so
             // the sub harmonics ring, short decay: a tuned bass, not a boom.
             { 0.16f, 0.24f, 0.12f,
               1.0f, 0.40f, 0.15f,
@@ -168,7 +197,7 @@ namespace
               0.003f, 0.26f, 0.45f, 0.16f,
               0.002f, 0.18f, 0.10f, 0.14f },
 
-            // 10. QUANTUM AIR - the brightest, most resonant entry. Top of the
+            // 11. QUANTUM AIR - the brightest, most resonant entry. Top of the
             // bank, full resonance travel, no drive: a pure resonant sweep.
             { 1.00f, 0.86f, 0.68f,
               0.70f, 0.50f, 0.35f,
@@ -179,7 +208,8 @@ namespace
               0.30f, 1.40f, 0.82f, 1.80f,
               0.50f, 1.20f, 0.50f, 1.60f },
 
-            // 11. FIFTHS - the historical default state, preserved. Root plus
+
+            // 12. FIFTHS - the historical default state, preserved. Root plus
             // fifth up and fifth down, unison pitch, 24 dB/oct.
             { 0.0f, 0.35f, 0.67f,
               0.75f, 0.75f, 0.75f,
@@ -193,6 +223,98 @@ namespace
         return presets;
     }
 }
+
+// Display text for the float parameters. The editor's knob readouts and the
+// host's automation lanes both call getText(), so one formatter per unit gives
+// "12.0 kHz", "-6.0 dB" or "250 ms" everywhere instead of the seven-decimal raw
+// number JUCE prints for a continuous (interval 0) range. Each parser accepts
+// what its formatter prints, so typed values round-trip. Text only: stored
+// values, ranges and automation behaviour are unchanged.
+namespace
+{
+namespace parametertext
+{
+float rounded (float value, int decimals)
+{
+    const float scale = std::pow (10.0f, (float) decimals);
+    const float r = std::round (value * scale) / scale;
+    return r == 0.0f ? 0.0f : r; // never print "-0.0"
+}
+
+juce::String fixed (float value, int decimals) { return juce::String (rounded (value, decimals), decimals); }
+
+juce::String signedFixed (float value, int decimals)
+{
+    const float r = rounded (value, decimals);
+    return juce::String (r > 0.0f ? "+" : "") + juce::String (r, decimals);
+}
+
+float number (const juce::String& text) { return text.trim().getFloatValue(); }
+
+juce::AudioParameterFloatAttributes make (std::function<juce::String (float)> toText,
+                                          std::function<float (const juce::String&)> fromText)
+{
+    return juce::AudioParameterFloatAttributes()
+        .withStringFromValueFunction ([toText] (float value, int) { return toText (value); })
+        .withValueFromStringFunction (std::move (fromText));
+}
+
+juce::String timeText (float seconds)
+{
+    return seconds < 1.0f ? fixed (seconds * 1000.0f, seconds < 0.01f ? 1 : 0) + " ms"
+                          : fixed (seconds, 2) + " s";
+}
+
+float timeValue (const juce::String& text)
+{
+    const float n = number (text);
+    return text.containsIgnoreCase ("ms") ? n / 1000.0f : n;
+}
+
+juce::AudioParameterFloatAttributes glide()
+{
+    return make ([] (float v) { return v < 0.0005f ? juce::String ("Off") : timeText (v); },
+                 [] (const juce::String& t) { return t.trim().equalsIgnoreCase ("off") ? 0.0f : timeValue (t); });
+}
+
+juce::AudioParameterFloatAttributes forID (const juce::String& id)
+{
+    const auto percent = [] (float v) { return fixed (v * 100.0f, 0) + "%"; };
+    const auto fromPercent = [] (const juce::String& t) { return number (t) / 100.0f; };
+    if (id.endsWith ("Pos") || id.endsWith ("Level") || id.endsWith ("Spread") || id.endsWith ("Depth")
+        || id.endsWith ("Mix") || id.endsWith ("Sustain") || id == "resonance" || id == "saturation"
+        || id == "delayFeedback" || id == "reverbSize" || id == "reverbDamping" || id == "masterWidth"
+        || id == "arpGate" || id == "randomPhase" || id == "velocitySense" || id == "analog")
+        return make (percent, fromPercent);
+    if (id == "filterEnvAmount" || id == "unisonKeyTrack")
+        return make ([] (float v) { return signedFixed (v * 100.0f, 0) + "%"; }, fromPercent);
+    if (id.endsWith ("Tune"))
+        return make ([] (float v) { return signedFixed (v, 2) + " st"; }, number);
+    if (id.endsWith ("Unison"))
+        return make ([] (float v) { return juce::String (juce::roundToInt (v)); }, number);
+    if (id.endsWith ("Detune"))
+        return make ([] (float v) { return fixed (v, 1) + " ct"; }, number);
+    if (id == "cutoff")
+        return make ([] (float v)
+                     {
+                         return v < 1000.0f ? fixed (v, v < 100.0f ? 1 : 0) + " Hz"
+                                            : fixed (v / 1000.0f, v < 10000.0f ? 2 : 1) + " kHz";
+                     },
+                     [] (const juce::String& t)
+                     {
+                         const float n = number (t);
+                         return t.containsIgnoreCase ("k") ? n * 1000.0f : n;
+                     });
+    if (id == "filterDrive" || id == "output")
+        return make ([] (float v) { return fixed (v, 1) + " dB"; }, number);
+    if (id.endsWith ("Attack") || id.endsWith ("Decay") || id.endsWith ("Release") || id == "delayTime")
+        return make (timeText, timeValue);
+    if (id.endsWith ("Rate")) // lfo1Rate, lfo2Rate, driftRate, arpRate (steps per second)
+        return make ([] (float v) { return fixed (v, v < 10.0f ? 2 : 1) + " Hz"; }, number);
+    return {};
+}
+} // namespace parametertext
+} // namespace
 
 static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
 {
@@ -211,7 +333,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
     {
         return std::make_unique<P> (id, name,
                                     juce::NormalisableRange<float> (minValue, maxValue, 0.0f),
-                                    defaultValue);
+                                    defaultValue, parametertext::forID (id));
     };
     l.add (continuous ("osc1Pos", "Osc 1 Wavetable", 0.0f, 1.0f, 0.0f));
     l.add (continuous ("osc2Pos", "Osc 2 Wavetable", 0.0f, 1.0f, 0.35f));
@@ -279,7 +401,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
                                 juce::StringArray { "Sine", "Triangle", "Saw", "Square", "S&H" }, 0));
     auto glideRange = juce::NormalisableRange<float> (0.0f, 2.0f, 0.0f);
     glideRange.setSkewForCentre (0.2f); // short glides get the knob resolution
-    l.add (std::make_unique<P> ("glideTime", "Glide Time", glideRange, 0.0f));
+    l.add (std::make_unique<P> ("glideTime", "Glide Time", glideRange, 0.0f, parametertext::glide()));
     l.add (continuous ("analog", "Analog", 0.0f, 1.0f, 0.0f));
     return l;
 }
@@ -356,6 +478,7 @@ void HybridWavetableAudioProcessor::prepareToPlay (double sr, int block)
     smoothedOutputGain.setCurrentAndTargetValue (
         juce::Decibels::decibelsToGain (outputParam != nullptr ? outputParam->load() : -6.0f));
     effectSmoothersNeedInitialisation = true;
+    voiceSmoothersNeedResync = true;
 }
 void HybridWavetableAudioProcessor::releaseResources() {}
 void HybridWavetableAudioProcessor::reset()
@@ -370,6 +493,7 @@ void HybridWavetableAudioProcessor::reset()
     heldNotesForGlide = 0;
     glideFromHz.store (0.0f, std::memory_order_relaxed);
     effectSmoothersNeedInitialisation = true;
+    voiceSmoothersNeedResync = true;
 }
 bool HybridWavetableAudioProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 { return l.getMainOutputChannelSet() == juce::AudioChannelSet::mono() || l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
@@ -392,6 +516,13 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
             smoothedOutputGain.setCurrentAndTargetValue (
                 juce::Decibels::decibelsToGain (outputParam->load()));
         effectSmoothersNeedInitialisation = false;
+    }
+    if (voiceSmoothersNeedResync)
+    {
+        voiceSmoothersNeedResync = false;
+        for (int i = 0; i < synth.getNumVoices(); ++i)
+            if (auto* voice = dynamic_cast<SynthVoice*> (synth.getVoice (i)))
+                voice->resyncSmoothedValues();
     }
     for (const auto metadata : m)
     {
@@ -778,6 +909,10 @@ void HybridWavetableAudioProcessor::setStateInformation (const void* data, int s
         }
     }
     parameters.replaceState (parameterState);
+    // A restored session must render exactly as it was saved. Without this the
+    // first block fades every smoother in from whatever it held before the
+    // restore, which is audible on levels and cutoff.
+    voiceSmoothersNeedResync = true;
 
     // The editor type is presentation-only state carried on the root element.
     // Clamping keeps hand-edited or hostile sessions inside the 90-type range.
@@ -899,10 +1034,10 @@ const juce::StringArray& HybridWavetableAudioProcessor::getFactoryPresetNames()
     // "RND", which was honest about how they were made and equally honest about
     // the problem: the name promised a character the generator never aimed for.
     static const juce::StringArray names {
-        "01 // NEON PULSE", "02 // CHROME PLUCK", "03 // VOID GLASS",
-        "04 // LASER PAD", "05 // ACID VECTOR", "06 // NIGHT DRIVE",
-        "07 // STATIC BLOOM", "08 // GHOST FM", "09 // CIRCUIT BASS",
-        "10 // QUANTUM AIR", "11 // FIFTHS" };
+        "01 // INIT", "02 // NEON PULSE", "03 // CHROME PLUCK",
+        "04 // VOID GLASS", "05 // LASER PAD", "06 // ACID VECTOR",
+        "07 // NIGHT DRIVE", "08 // STATIC BLOOM", "09 // GHOST FM",
+        "10 // CIRCUIT BASS", "11 // QUANTUM AIR", "12 // FIFTHS" };
     return names;
 }
 void HybridWavetableAudioProcessor::applyFactoryPreset (int index)

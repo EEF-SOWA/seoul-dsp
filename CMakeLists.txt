@@ -126,6 +126,26 @@ if (BUILD_TESTING)
   set_target_properties(CpuBench PROPERTIES
     MACOSX_DEPLOYMENT_TARGET "12.0")
 
+  # Generates the design system guide from Source/DesignTokens.h. The guide
+  # is generated rather than hand-written so the documentation cannot drift
+  # away from what the plug-in actually renders.
+  add_executable(DesignSystemGuide Tools/DesignSystemGuide.cpp)
+  target_compile_features(DesignSystemGuide PRIVATE cxx_std_20)
+  target_include_directories(DesignSystemGuide PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+  set_target_properties(DesignSystemGuide PROPERTIES
+    MACOSX_DEPLOYMENT_TARGET "12.0")
+
+  # Docs freshness gate: regenerates the guide into a scratch file and
+  # compares it with the checked-in page, so a token change cannot silently
+  # leave docs/design/design-system.html stale in CI.
+  add_test(NAME DesignDocsFresh
+    COMMAND ${CMAKE_COMMAND}
+      "-DGUIDE=$<TARGET_FILE:DesignSystemGuide>"
+      "-DDOC=${CMAKE_CURRENT_SOURCE_DIR}/docs/design/design-system.html"
+      "-DBUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tools/checkDesignDoc.cmake)
+
   add_library(AudioQualitySupport STATIC
     Tests/AudioQuality/Metrics.cpp)
   target_compile_features(AudioQualitySupport PUBLIC cxx_std_20)
@@ -134,13 +154,39 @@ if (BUILD_TESTING)
     juce::juce_audio_basics juce::juce_audio_formats juce::juce_core juce::juce_dsp)
   set_target_properties(AudioQualitySupport PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
 
+  # Fixture manifest reading lives with the plugin rather than in
+  # AudioQualitySupport, because resolving a preset name needs the real
+  # processor. Every target that links this also links PluginProcessor.cpp.
+  add_library(AudioQualityFixtures STATIC
+    Tests/AudioQuality/FixtureState.cpp
+    Tests/AudioQuality/FixtureManifest.cpp)
+  target_compile_features(AudioQualityFixtures PRIVATE cxx_std_20)
+  target_compile_definitions(AudioQualityFixtures PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(AudioQualityFixtures PRIVATE
+    AudioQualitySupport juce::juce_audio_basics juce::juce_audio_formats
+    juce::juce_audio_processors juce::juce_core juce::juce_cryptography juce::juce_dsp)
+  target_link_libraries(AudioQualityFixtures PRIVATE eon::dsp)
+  # The fixture sources include Source/PluginProcessor.h, which expects the
+  # JuceHeader.h a juce_add_* target produces. This test executable exists only
+  # to provide that header; the library itself is never linked against it.
+  juce_add_console_app(AudioQualityFixturesHeader PRODUCT_NAME "Fixture Header")
+  juce_generate_juce_header(AudioQualityFixturesHeader)
+  target_sources(AudioQualityFixturesHeader PRIVATE Tests/AudioQuality/FixtureHeaderStub.cpp)
+  target_link_libraries(AudioQualityFixturesHeader PRIVATE
+    juce::juce_audio_basics juce::juce_audio_processors juce::juce_audio_utils
+    juce::juce_cryptography juce::juce_data_structures juce::juce_dsp
+    juce::juce_graphics juce::juce_gui_basics juce::juce_gui_extra)
+  set_target_properties(AudioQualityFixtures PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
+  target_include_directories(AudioQualityFixtures PUBLIC
+    $<TARGET_PROPERTY:AudioQualityFixturesHeader,JUCE_GENERATED_SOURCES_DIRECTORY>)
+
   juce_add_console_app(AudioQualityMetricsTests PRODUCT_NAME "Audio Quality Metrics Tests")
   juce_generate_juce_header(AudioQualityMetricsTests)
   target_sources(AudioQualityMetricsTests PRIVATE
     Tests/AudioQuality/MetricsTests.cpp)
   target_compile_features(AudioQualityMetricsTests PRIVATE cxx_std_20)
   target_compile_definitions(AudioQualityMetricsTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-  target_link_libraries(AudioQualityMetricsTests PRIVATE AudioQualitySupport)
+  target_link_libraries(AudioQualityMetricsTests PRIVATE AudioQualitySupport AudioQualityFixtures)
   set_target_properties(AudioQualityMetricsTests PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
   add_test(NAME AudioQualityMetrics COMMAND AudioQualityMetricsTests)
 
@@ -194,7 +240,7 @@ if (BUILD_TESTING)
   target_compile_features(OfflineRendererTests PRIVATE cxx_std_20)
   target_compile_definitions(OfflineRendererTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(OfflineRendererTests PRIVATE
-    AudioQualitySupport juce::juce_audio_utils juce::juce_audio_processors
+    AudioQualitySupport AudioQualityFixtures juce::juce_audio_utils juce::juce_audio_processors
     juce::juce_dsp juce::juce_gui_extra)
   set_target_properties(OfflineRendererTests PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
   add_test(NAME OfflineRenderer COMMAND OfflineRendererTests)
@@ -211,6 +257,16 @@ if (BUILD_TESTING)
   set_target_properties(GoldenComparatorTests PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
   add_test(NAME GoldenComparator COMMAND GoldenComparatorTests)
 
+  juce_add_console_app(DesignSystemTests PRODUCT_NAME "Design System Tests")
+  juce_generate_juce_header(DesignSystemTests)
+  target_sources(DesignSystemTests PRIVATE
+    Tests/AudioQuality/DesignSystemTests.cpp)
+  target_compile_features(DesignSystemTests PRIVATE cxx_std_20)
+  target_compile_definitions(DesignSystemTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(DesignSystemTests PRIVATE juce::juce_graphics)
+  set_target_properties(DesignSystemTests PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
+  add_test(NAME DesignSystem COMMAND DesignSystemTests)
+
   juce_add_console_app(AudioQualityRunner PRODUCT_NAME "Audio Quality Runner")
   juce_generate_juce_header(AudioQualityRunner)
   target_sources(AudioQualityRunner PRIVATE
@@ -224,10 +280,71 @@ if (BUILD_TESTING)
   target_compile_features(AudioQualityRunner PRIVATE cxx_std_20)
   target_compile_definitions(AudioQualityRunner PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(AudioQualityRunner PRIVATE
-    AudioQualitySupport juce::juce_audio_utils juce::juce_audio_processors
+    AudioQualitySupport AudioQualityFixtures juce::juce_audio_utils juce::juce_audio_processors
     juce::juce_audio_formats juce::juce_cryptography juce::juce_dsp juce::juce_gui_extra)
   set_target_properties(AudioQualityRunner PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
   target_link_libraries(AudioQualityRunner PRIVATE eon::dsp)
+
+  # Guards the smoother-resync contract: a parameter written before the first
+  # audio block (fixture configure, editor opening, state restore) must be
+  # heard on that block instead of fading in from the prepare-time default.
+  juce_add_console_app(LevelResyncTests PRODUCT_NAME "Level Resync Tests")
+  juce_generate_juce_header(LevelResyncTests)
+  target_sources(LevelResyncTests PRIVATE
+    Tests/AudioQuality/LevelResyncTests.cpp
+    Tests/AudioQuality/OfflineRenderer.cpp
+    Source/PluginProcessor.cpp Source/PluginEditor.cpp
+    Source/DSP/WavetableOscillator.cpp Source/DSP/WavetableImporter.cpp Source/DSP/OutputSafety.cpp Source/DSP/SynthVoice.cpp
+    Source/DSP/UnisonBank.cpp)
+  target_compile_features(LevelResyncTests PRIVATE cxx_std_20)
+  target_compile_definitions(LevelResyncTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(LevelResyncTests PRIVATE
+    AudioQualitySupport AudioQualityFixtures juce::juce_audio_utils juce::juce_audio_processors
+    juce::juce_audio_formats juce::juce_cryptography juce::juce_dsp juce::juce_gui_extra)
+  set_target_properties(LevelResyncTests PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
+  target_link_libraries(LevelResyncTests PRIVATE eon::dsp)
+  add_test(NAME LevelResync COMMAND LevelResyncTests)
+
+  # Guards the manifest's own honesty: differently-named fixtures must render
+  # different audio, and only the fixture called "silence" may be silent. The
+  # v1 manifest failed all three checks while its reports looked complete.
+  juce_add_console_app(FixtureDistinctnessTests PRODUCT_NAME "Fixture Distinctness Tests")
+  juce_generate_juce_header(FixtureDistinctnessTests)
+  target_sources(FixtureDistinctnessTests PRIVATE
+    Tests/AudioQuality/FixtureDistinctnessTests.cpp
+    Tests/AudioQuality/OfflineRenderer.cpp
+    Tests/AudioQuality/Metrics.cpp
+    Source/PluginProcessor.cpp Source/PluginEditor.cpp
+    Source/DSP/WavetableOscillator.cpp Source/DSP/WavetableImporter.cpp Source/DSP/OutputSafety.cpp Source/DSP/SynthVoice.cpp
+    Source/DSP/UnisonBank.cpp)
+  target_compile_features(FixtureDistinctnessTests PRIVATE cxx_std_20)
+  target_compile_definitions(FixtureDistinctnessTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(FixtureDistinctnessTests PRIVATE
+    AudioQualitySupport AudioQualityFixtures juce::juce_audio_utils juce::juce_audio_processors
+    juce::juce_audio_formats juce::juce_cryptography juce::juce_dsp juce::juce_gui_extra)
+  set_target_properties(FixtureDistinctnessTests PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
+  target_link_libraries(FixtureDistinctnessTests PRIVATE eon::dsp)
+  add_test(NAME FixtureDistinctness COMMAND FixtureDistinctnessTests)
+
+  # D0-6: the patch a new instance opens with must be a measurable reference
+  # (saw-like centroid, 1/h harmonics, -18 LUFS, no click), not a personality.
+  juce_add_console_app(InitPatchTests PRODUCT_NAME "Init Patch Tests")
+  juce_generate_juce_header(InitPatchTests)
+  target_sources(InitPatchTests PRIVATE
+    Tests/AudioQuality/InitPatchTests.cpp
+    Tests/AudioQuality/OfflineRenderer.cpp
+    Tests/AudioQuality/Metrics.cpp
+    Source/PluginProcessor.cpp Source/PluginEditor.cpp
+    Source/DSP/WavetableOscillator.cpp Source/DSP/WavetableImporter.cpp Source/DSP/OutputSafety.cpp Source/DSP/SynthVoice.cpp
+    Source/DSP/UnisonBank.cpp)
+  target_compile_features(InitPatchTests PRIVATE cxx_std_20)
+  target_compile_definitions(InitPatchTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(InitPatchTests PRIVATE
+    AudioQualitySupport AudioQualityFixtures juce::juce_audio_utils juce::juce_audio_processors
+    juce::juce_audio_formats juce::juce_cryptography juce::juce_dsp juce::juce_gui_extra)
+  set_target_properties(InitPatchTests PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
+  target_link_libraries(InitPatchTests PRIVATE eon::dsp)
+  add_test(NAME InitPatch COMMAND InitPatchTests)
 
   juce_add_console_app(UnisonBankTests PRODUCT_NAME "Unison Bank Tests")
   juce_generate_juce_header(UnisonBankTests)

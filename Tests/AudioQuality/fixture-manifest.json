@@ -1,32 +1,2681 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "description": "v2: every fixture names the factory preset and the parameters it is supposed to exercise, so two fixtures with different names cannot render the same audio by accident. Values are real parameter units, not normalised.",
   "fixtures": [
-    { "id": "single-note-60-clean", "groups": ["foundation", "release"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 2.0, "tailSeconds": 0.5, "seed": 1397051221, "preset": "technical-clean", "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0},{"type":"noteOff","note":60,"velocity":0.0,"sample":48000}] },
-    { "id": "silence", "groups": ["foundation", "release"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051222, "midi": [] },
-    { "id": "note-24", "groups": ["foundation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051223, "midi": [{"type":"noteOn","note":24,"velocity":0.8,"sample":0}] },
-    { "id": "note-96", "groups": ["foundation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051224, "midi": [{"type":"noteOn","note":96,"velocity":0.8,"sample":0}] },
-    { "id": "note-108", "groups": ["foundation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051225, "midi": [{"type":"noteOn","note":108,"velocity":0.8,"sample":0}] },
-    { "id": "rich-saw-chromatic", "groups": ["automation", "release"], "sampleRate": 48000, "blockSize": 256, "channels": 2, "durationSeconds": 2.0, "tailSeconds": 0.5, "seed": 1397051226, "midi": [{"type":"noteOn","note":48,"velocity":0.8,"sample":0}] },
-    { "id": "pulse-25", "groups": ["automation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051227, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "pulse-50", "groups": ["automation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051228, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "pulse-75", "groups": ["automation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051229, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "transient-10ms", "groups": ["automation"], "sampleRate": 48000, "blockSize": 127, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051230, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0},{"type":"noteOff","note":60,"velocity":0.0,"sample":480}] },
-    { "id": "transient-100ms", "groups": ["automation"], "sampleRate": 48000, "blockSize": 127, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051231, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0},{"type":"noteOff","note":60,"velocity":0.0,"sample":4800}] },
-    { "id": "transient-1s", "groups": ["automation"], "sampleRate": 48000, "blockSize": 127, "channels": 2, "durationSeconds": 2.0, "tailSeconds": 0.5, "seed": 1397051232, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0},{"type":"noteOff","note":60,"velocity":0.0,"sample":48000}] },
-    { "id": "maximum-release", "groups": ["release"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 2.0, "tailSeconds": 4.0, "seed": 1397051233, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0},{"type":"noteOff","note":60,"velocity":0.0,"sample":48000}] },
-    { "id": "unison-1", "groups": ["foundation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051234, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "unison-2", "groups": ["foundation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051235, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "unison-4", "groups": ["foundation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051236, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "unison-8", "groups": ["foundation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051237, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "drift-off", "groups": ["automation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051238, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "drift-subtle", "groups": ["automation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051239, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "drift-maximum", "groups": ["automation"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051240, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "parameter-automation", "groups": ["automation", "release"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 2.0, "tailSeconds": 0.5, "seed": 1397051241, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "chord-32", "groups": ["release"], "sampleRate": 48000, "blockSize": 256, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051242, "midi": [] },
-    { "id": "stress-128", "groups": ["release"], "sampleRate": 48000, "blockSize": 512, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051243, "midi": [] },
-    { "id": "state-restore", "groups": ["release"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 1.0, "tailSeconds": 0.5, "seed": 1397051244, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "delay-impulse", "groups": ["release"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 2.0, "tailSeconds": 1.0, "seed": 1397051245, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "reverb-impulse", "groups": ["release"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 2.0, "tailSeconds": 1.0, "seed": 1397051246, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] },
-    { "id": "combined-effects", "groups": ["release"], "sampleRate": 48000, "blockSize": 128, "channels": 2, "durationSeconds": 2.0, "tailSeconds": 1.0, "seed": 1397051247, "midi": [{"type":"noteOn","note":60,"velocity":0.8,"sample":0}] }
+    {
+      "id": "single-note-60-clean",
+      "groups": [
+        "foundation",
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051221,
+      "parameters": {
+        "osc1Level": 1.0,
+        "osc2Level": 0.0,
+        "osc3Level": 0.0,
+        "saturation": 0.0,
+        "output": -6.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        },
+        {
+          "type": "noteOff",
+          "note": 60,
+          "velocity": 0.0,
+          "sample": 48000
+        }
+      ]
+    },
+    {
+      "id": "silence",
+      "groups": [
+        "foundation",
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051222,
+      "parameters": {
+        "osc1Level": 0.0,
+        "osc2Level": 0.0,
+        "osc3Level": 0.0
+      },
+      "midi": []
+    },
+    {
+      "id": "note-24",
+      "groups": [
+        "foundation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051223,
+      "preset": "FIFTHS",
+      "parameters": {
+        "velocitySense": 0.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 24,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "note-96",
+      "groups": [
+        "foundation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051224,
+      "preset": "FIFTHS",
+      "parameters": {
+        "velocitySense": 0.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 96,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "note-108",
+      "groups": [
+        "foundation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051225,
+      "preset": "FIFTHS",
+      "parameters": {
+        "velocitySense": 0.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 108,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "rich-saw-chromatic",
+      "groups": [
+        "automation",
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 256,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051226,
+      "preset": "FIFTHS",
+      "parameters": {
+        "output": -8.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 48,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "pulse-25",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051227,
+      "preset": "NEON PULSE",
+      "parameters": {
+        "osc1Pos": 0.25
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "pulse-50",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051228,
+      "preset": "NEON PULSE",
+      "parameters": {
+        "osc1Pos": 0.5
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "pulse-75",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051229,
+      "preset": "NEON PULSE",
+      "parameters": {
+        "osc1Pos": 0.75
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "transient-10ms",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 127,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051230,
+      "preset": "FIFTHS",
+      "parameters": {
+        "ampAttack": 0.001,
+        "ampRelease": 0.01
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        },
+        {
+          "type": "noteOff",
+          "note": 60,
+          "velocity": 0.0,
+          "sample": 480
+        }
+      ]
+    },
+    {
+      "id": "transient-100ms",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 127,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051231,
+      "preset": "FIFTHS",
+      "parameters": {
+        "ampAttack": 0.001,
+        "ampRelease": 0.1
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        },
+        {
+          "type": "noteOff",
+          "note": 60,
+          "velocity": 0.0,
+          "sample": 4800
+        }
+      ]
+    },
+    {
+      "id": "transient-1s",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 127,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051232,
+      "preset": "FIFTHS",
+      "parameters": {
+        "ampAttack": 0.001,
+        "ampRelease": 1.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        },
+        {
+          "type": "noteOff",
+          "note": 60,
+          "velocity": 0.0,
+          "sample": 48000
+        }
+      ]
+    },
+    {
+      "id": "maximum-release",
+      "groups": [
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 4.0,
+      "seed": 1397051233,
+      "preset": "FIFTHS",
+      "parameters": {
+        "ampAttack": 0.001,
+        "ampRelease": 10.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        },
+        {
+          "type": "noteOff",
+          "note": 60,
+          "velocity": 0.0,
+          "sample": 48000
+        }
+      ]
+    },
+    {
+      "id": "unison-1",
+      "groups": [
+        "foundation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051234,
+      "preset": "FIFTHS",
+      "parameters": {
+        "osc1Unison": 1.0,
+        "osc1Detune": 0.0,
+        "osc1Spread": 1.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ],
+      "notes": "Single lane: detune and spread are inert at one voice."
+    },
+    {
+      "id": "unison-2",
+      "groups": [
+        "foundation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051235,
+      "preset": "FIFTHS",
+      "parameters": {
+        "osc1Unison": 2.0,
+        "osc1Detune": 12.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "unison-4",
+      "groups": [
+        "foundation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051236,
+      "preset": "FIFTHS",
+      "parameters": {
+        "osc1Unison": 4.0,
+        "osc1Detune": 12.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "unison-8",
+      "groups": [
+        "foundation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051237,
+      "preset": "FIFTHS",
+      "parameters": {
+        "osc1Unison": 8.0,
+        "osc1Detune": 12.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "drift-off",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051238,
+      "preset": "FIFTHS",
+      "parameters": {
+        "driftDepth": 0.0,
+        "driftRate": 1.2
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ],
+      "notes": "Zero depth at a fast rate: drift must be silent regardless of rate."
+    },
+    {
+      "id": "drift-subtle",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051239,
+      "preset": "FIFTHS",
+      "parameters": {
+        "driftDepth": 0.2,
+        "driftRate": 0.3
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "drift-maximum",
+      "groups": [
+        "automation"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051240,
+      "preset": "FIFTHS",
+      "parameters": {
+        "driftDepth": 1.0,
+        "driftRate": 2.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "parameter-automation",
+      "groups": [
+        "automation",
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051241,
+      "preset": "FIFTHS",
+      "parameters": {
+        "cutoff": 400.0,
+        "lfo1Depth": 0.0
+      },
+      "automation": [
+        {
+          "seconds": 0.0,
+          "parameter": "cutoff",
+          "value": 400.0
+        },
+        {
+          "seconds": 0.1,
+          "parameter": "cutoff",
+          "value": 1800.0
+        },
+        {
+          "seconds": 0.3,
+          "parameter": "cutoff",
+          "value": 700.0
+        },
+        {
+          "seconds": 0.55,
+          "parameter": "cutoff",
+          "value": 5000.0
+        },
+        {
+          "seconds": 0.8,
+          "parameter": "cutoff",
+          "value": 1200.0
+        },
+        {
+          "seconds": 1.1,
+          "parameter": "resonance",
+          "value": 0.7
+        },
+        {
+          "seconds": 1.4,
+          "parameter": "filterEnvAmount",
+          "value": -0.5
+        }
+      ],
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "chord-32",
+      "groups": [
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 256,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051242,
+      "preset": "FIFTHS",
+      "parameters": {
+        "velocitySense": 0.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 48,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 49,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 61,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 50,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 62,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 51,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 63,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 52,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 64,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 53,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 65,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 54,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 66,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 55,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 67,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 56,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 68,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 57,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 69,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 58,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 70,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 59,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 71,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 72,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 61,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 73,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 62,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 74,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 63,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 75,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 64,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 76,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 65,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 77,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 66,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 78,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 67,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 79,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 68,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 80,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 69,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 81,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 70,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 82,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 71,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 83,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 72,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 84,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 73,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 85,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 74,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 86,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 75,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 87,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 76,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 88,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 77,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 89,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 78,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 90,
+          "velocity": 0.45,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 79,
+          "velocity": 0.6,
+          "sample": 0
+        },
+        {
+          "type": "noteOn",
+          "note": 91,
+          "velocity": 0.45,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "stress-128",
+      "groups": [
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 512,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051243,
+      "preset": "FIFTHS",
+      "parameters": {
+        "velocitySense": 0.0
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 24,
+          "velocity": 0.5,
+          "sample": 0
+        },
+        {
+          "type": "noteOff",
+          "note": 24,
+          "velocity": 0.0,
+          "sample": 12
+        },
+        {
+          "type": "noteOn",
+          "note": 31,
+          "velocity": 0.5,
+          "sample": 16
+        },
+        {
+          "type": "noteOff",
+          "note": 31,
+          "velocity": 0.0,
+          "sample": 28
+        },
+        {
+          "type": "noteOn",
+          "note": 38,
+          "velocity": 0.5,
+          "sample": 32
+        },
+        {
+          "type": "noteOff",
+          "note": 38,
+          "velocity": 0.0,
+          "sample": 44
+        },
+        {
+          "type": "noteOn",
+          "note": 45,
+          "velocity": 0.5,
+          "sample": 48
+        },
+        {
+          "type": "noteOff",
+          "note": 45,
+          "velocity": 0.0,
+          "sample": 60
+        },
+        {
+          "type": "noteOn",
+          "note": 52,
+          "velocity": 0.5,
+          "sample": 64
+        },
+        {
+          "type": "noteOff",
+          "note": 52,
+          "velocity": 0.0,
+          "sample": 76
+        },
+        {
+          "type": "noteOn",
+          "note": 59,
+          "velocity": 0.5,
+          "sample": 80
+        },
+        {
+          "type": "noteOff",
+          "note": 59,
+          "velocity": 0.0,
+          "sample": 92
+        },
+        {
+          "type": "noteOn",
+          "note": 66,
+          "velocity": 0.5,
+          "sample": 96
+        },
+        {
+          "type": "noteOff",
+          "note": 66,
+          "velocity": 0.0,
+          "sample": 108
+        },
+        {
+          "type": "noteOn",
+          "note": 73,
+          "velocity": 0.5,
+          "sample": 112
+        },
+        {
+          "type": "noteOff",
+          "note": 73,
+          "velocity": 0.0,
+          "sample": 124
+        },
+        {
+          "type": "noteOn",
+          "note": 80,
+          "velocity": 0.5,
+          "sample": 128
+        },
+        {
+          "type": "noteOff",
+          "note": 80,
+          "velocity": 0.0,
+          "sample": 140
+        },
+        {
+          "type": "noteOn",
+          "note": 87,
+          "velocity": 0.5,
+          "sample": 144
+        },
+        {
+          "type": "noteOff",
+          "note": 87,
+          "velocity": 0.0,
+          "sample": 156
+        },
+        {
+          "type": "noteOn",
+          "note": 94,
+          "velocity": 0.5,
+          "sample": 160
+        },
+        {
+          "type": "noteOff",
+          "note": 94,
+          "velocity": 0.0,
+          "sample": 172
+        },
+        {
+          "type": "noteOn",
+          "note": 29,
+          "velocity": 0.5,
+          "sample": 176
+        },
+        {
+          "type": "noteOff",
+          "note": 29,
+          "velocity": 0.0,
+          "sample": 188
+        },
+        {
+          "type": "noteOn",
+          "note": 36,
+          "velocity": 0.5,
+          "sample": 192
+        },
+        {
+          "type": "noteOff",
+          "note": 36,
+          "velocity": 0.0,
+          "sample": 204
+        },
+        {
+          "type": "noteOn",
+          "note": 43,
+          "velocity": 0.5,
+          "sample": 208
+        },
+        {
+          "type": "noteOff",
+          "note": 43,
+          "velocity": 0.0,
+          "sample": 220
+        },
+        {
+          "type": "noteOn",
+          "note": 50,
+          "velocity": 0.5,
+          "sample": 224
+        },
+        {
+          "type": "noteOff",
+          "note": 50,
+          "velocity": 0.0,
+          "sample": 236
+        },
+        {
+          "type": "noteOn",
+          "note": 57,
+          "velocity": 0.5,
+          "sample": 240
+        },
+        {
+          "type": "noteOff",
+          "note": 57,
+          "velocity": 0.0,
+          "sample": 252
+        },
+        {
+          "type": "noteOn",
+          "note": 64,
+          "velocity": 0.5,
+          "sample": 256
+        },
+        {
+          "type": "noteOff",
+          "note": 64,
+          "velocity": 0.0,
+          "sample": 268
+        },
+        {
+          "type": "noteOn",
+          "note": 71,
+          "velocity": 0.5,
+          "sample": 272
+        },
+        {
+          "type": "noteOff",
+          "note": 71,
+          "velocity": 0.0,
+          "sample": 284
+        },
+        {
+          "type": "noteOn",
+          "note": 78,
+          "velocity": 0.5,
+          "sample": 288
+        },
+        {
+          "type": "noteOff",
+          "note": 78,
+          "velocity": 0.0,
+          "sample": 300
+        },
+        {
+          "type": "noteOn",
+          "note": 85,
+          "velocity": 0.5,
+          "sample": 304
+        },
+        {
+          "type": "noteOff",
+          "note": 85,
+          "velocity": 0.0,
+          "sample": 316
+        },
+        {
+          "type": "noteOn",
+          "note": 92,
+          "velocity": 0.5,
+          "sample": 320
+        },
+        {
+          "type": "noteOff",
+          "note": 92,
+          "velocity": 0.0,
+          "sample": 332
+        },
+        {
+          "type": "noteOn",
+          "note": 27,
+          "velocity": 0.5,
+          "sample": 336
+        },
+        {
+          "type": "noteOff",
+          "note": 27,
+          "velocity": 0.0,
+          "sample": 348
+        },
+        {
+          "type": "noteOn",
+          "note": 34,
+          "velocity": 0.5,
+          "sample": 352
+        },
+        {
+          "type": "noteOff",
+          "note": 34,
+          "velocity": 0.0,
+          "sample": 364
+        },
+        {
+          "type": "noteOn",
+          "note": 41,
+          "velocity": 0.5,
+          "sample": 368
+        },
+        {
+          "type": "noteOff",
+          "note": 41,
+          "velocity": 0.0,
+          "sample": 380
+        },
+        {
+          "type": "noteOn",
+          "note": 48,
+          "velocity": 0.5,
+          "sample": 384
+        },
+        {
+          "type": "noteOff",
+          "note": 48,
+          "velocity": 0.0,
+          "sample": 396
+        },
+        {
+          "type": "noteOn",
+          "note": 55,
+          "velocity": 0.5,
+          "sample": 400
+        },
+        {
+          "type": "noteOff",
+          "note": 55,
+          "velocity": 0.0,
+          "sample": 412
+        },
+        {
+          "type": "noteOn",
+          "note": 62,
+          "velocity": 0.5,
+          "sample": 416
+        },
+        {
+          "type": "noteOff",
+          "note": 62,
+          "velocity": 0.0,
+          "sample": 428
+        },
+        {
+          "type": "noteOn",
+          "note": 69,
+          "velocity": 0.5,
+          "sample": 432
+        },
+        {
+          "type": "noteOff",
+          "note": 69,
+          "velocity": 0.0,
+          "sample": 444
+        },
+        {
+          "type": "noteOn",
+          "note": 76,
+          "velocity": 0.5,
+          "sample": 448
+        },
+        {
+          "type": "noteOff",
+          "note": 76,
+          "velocity": 0.0,
+          "sample": 460
+        },
+        {
+          "type": "noteOn",
+          "note": 83,
+          "velocity": 0.5,
+          "sample": 464
+        },
+        {
+          "type": "noteOff",
+          "note": 83,
+          "velocity": 0.0,
+          "sample": 476
+        },
+        {
+          "type": "noteOn",
+          "note": 90,
+          "velocity": 0.5,
+          "sample": 480
+        },
+        {
+          "type": "noteOff",
+          "note": 90,
+          "velocity": 0.0,
+          "sample": 492
+        },
+        {
+          "type": "noteOn",
+          "note": 25,
+          "velocity": 0.5,
+          "sample": 496
+        },
+        {
+          "type": "noteOff",
+          "note": 25,
+          "velocity": 0.0,
+          "sample": 508
+        },
+        {
+          "type": "noteOn",
+          "note": 32,
+          "velocity": 0.5,
+          "sample": 512
+        },
+        {
+          "type": "noteOff",
+          "note": 32,
+          "velocity": 0.0,
+          "sample": 524
+        },
+        {
+          "type": "noteOn",
+          "note": 39,
+          "velocity": 0.5,
+          "sample": 528
+        },
+        {
+          "type": "noteOff",
+          "note": 39,
+          "velocity": 0.0,
+          "sample": 540
+        },
+        {
+          "type": "noteOn",
+          "note": 46,
+          "velocity": 0.5,
+          "sample": 544
+        },
+        {
+          "type": "noteOff",
+          "note": 46,
+          "velocity": 0.0,
+          "sample": 556
+        },
+        {
+          "type": "noteOn",
+          "note": 53,
+          "velocity": 0.5,
+          "sample": 560
+        },
+        {
+          "type": "noteOff",
+          "note": 53,
+          "velocity": 0.0,
+          "sample": 572
+        },
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.5,
+          "sample": 576
+        },
+        {
+          "type": "noteOff",
+          "note": 60,
+          "velocity": 0.0,
+          "sample": 588
+        },
+        {
+          "type": "noteOn",
+          "note": 67,
+          "velocity": 0.5,
+          "sample": 592
+        },
+        {
+          "type": "noteOff",
+          "note": 67,
+          "velocity": 0.0,
+          "sample": 604
+        },
+        {
+          "type": "noteOn",
+          "note": 74,
+          "velocity": 0.5,
+          "sample": 608
+        },
+        {
+          "type": "noteOff",
+          "note": 74,
+          "velocity": 0.0,
+          "sample": 620
+        },
+        {
+          "type": "noteOn",
+          "note": 81,
+          "velocity": 0.5,
+          "sample": 624
+        },
+        {
+          "type": "noteOff",
+          "note": 81,
+          "velocity": 0.0,
+          "sample": 636
+        },
+        {
+          "type": "noteOn",
+          "note": 88,
+          "velocity": 0.5,
+          "sample": 640
+        },
+        {
+          "type": "noteOff",
+          "note": 88,
+          "velocity": 0.0,
+          "sample": 652
+        },
+        {
+          "type": "noteOn",
+          "note": 95,
+          "velocity": 0.5,
+          "sample": 656
+        },
+        {
+          "type": "noteOff",
+          "note": 95,
+          "velocity": 0.0,
+          "sample": 668
+        },
+        {
+          "type": "noteOn",
+          "note": 30,
+          "velocity": 0.5,
+          "sample": 672
+        },
+        {
+          "type": "noteOff",
+          "note": 30,
+          "velocity": 0.0,
+          "sample": 684
+        },
+        {
+          "type": "noteOn",
+          "note": 37,
+          "velocity": 0.5,
+          "sample": 688
+        },
+        {
+          "type": "noteOff",
+          "note": 37,
+          "velocity": 0.0,
+          "sample": 700
+        },
+        {
+          "type": "noteOn",
+          "note": 44,
+          "velocity": 0.5,
+          "sample": 704
+        },
+        {
+          "type": "noteOff",
+          "note": 44,
+          "velocity": 0.0,
+          "sample": 716
+        },
+        {
+          "type": "noteOn",
+          "note": 51,
+          "velocity": 0.5,
+          "sample": 720
+        },
+        {
+          "type": "noteOff",
+          "note": 51,
+          "velocity": 0.0,
+          "sample": 732
+        },
+        {
+          "type": "noteOn",
+          "note": 58,
+          "velocity": 0.5,
+          "sample": 736
+        },
+        {
+          "type": "noteOff",
+          "note": 58,
+          "velocity": 0.0,
+          "sample": 748
+        },
+        {
+          "type": "noteOn",
+          "note": 65,
+          "velocity": 0.5,
+          "sample": 752
+        },
+        {
+          "type": "noteOff",
+          "note": 65,
+          "velocity": 0.0,
+          "sample": 764
+        },
+        {
+          "type": "noteOn",
+          "note": 72,
+          "velocity": 0.5,
+          "sample": 768
+        },
+        {
+          "type": "noteOff",
+          "note": 72,
+          "velocity": 0.0,
+          "sample": 780
+        },
+        {
+          "type": "noteOn",
+          "note": 79,
+          "velocity": 0.5,
+          "sample": 784
+        },
+        {
+          "type": "noteOff",
+          "note": 79,
+          "velocity": 0.0,
+          "sample": 796
+        },
+        {
+          "type": "noteOn",
+          "note": 86,
+          "velocity": 0.5,
+          "sample": 800
+        },
+        {
+          "type": "noteOff",
+          "note": 86,
+          "velocity": 0.0,
+          "sample": 812
+        },
+        {
+          "type": "noteOn",
+          "note": 93,
+          "velocity": 0.5,
+          "sample": 816
+        },
+        {
+          "type": "noteOff",
+          "note": 93,
+          "velocity": 0.0,
+          "sample": 828
+        },
+        {
+          "type": "noteOn",
+          "note": 28,
+          "velocity": 0.5,
+          "sample": 832
+        },
+        {
+          "type": "noteOff",
+          "note": 28,
+          "velocity": 0.0,
+          "sample": 844
+        },
+        {
+          "type": "noteOn",
+          "note": 35,
+          "velocity": 0.5,
+          "sample": 848
+        },
+        {
+          "type": "noteOff",
+          "note": 35,
+          "velocity": 0.0,
+          "sample": 860
+        },
+        {
+          "type": "noteOn",
+          "note": 42,
+          "velocity": 0.5,
+          "sample": 864
+        },
+        {
+          "type": "noteOff",
+          "note": 42,
+          "velocity": 0.0,
+          "sample": 876
+        },
+        {
+          "type": "noteOn",
+          "note": 49,
+          "velocity": 0.5,
+          "sample": 880
+        },
+        {
+          "type": "noteOff",
+          "note": 49,
+          "velocity": 0.0,
+          "sample": 892
+        },
+        {
+          "type": "noteOn",
+          "note": 56,
+          "velocity": 0.5,
+          "sample": 896
+        },
+        {
+          "type": "noteOff",
+          "note": 56,
+          "velocity": 0.0,
+          "sample": 908
+        },
+        {
+          "type": "noteOn",
+          "note": 63,
+          "velocity": 0.5,
+          "sample": 912
+        },
+        {
+          "type": "noteOff",
+          "note": 63,
+          "velocity": 0.0,
+          "sample": 924
+        },
+        {
+          "type": "noteOn",
+          "note": 70,
+          "velocity": 0.5,
+          "sample": 928
+        },
+        {
+          "type": "noteOff",
+          "note": 70,
+          "velocity": 0.0,
+          "sample": 940
+        },
+        {
+          "type": "noteOn",
+          "note": 77,
+          "velocity": 0.5,
+          "sample": 944
+        },
+        {
+          "type": "noteOff",
+          "note": 77,
+          "velocity": 0.0,
+          "sample": 956
+        },
+        {
+          "type": "noteOn",
+          "note": 84,
+          "velocity": 0.5,
+          "sample": 960
+        },
+        {
+          "type": "noteOff",
+          "note": 84,
+          "velocity": 0.0,
+          "sample": 972
+        },
+        {
+          "type": "noteOn",
+          "note": 91,
+          "velocity": 0.5,
+          "sample": 976
+        },
+        {
+          "type": "noteOff",
+          "note": 91,
+          "velocity": 0.0,
+          "sample": 988
+        },
+        {
+          "type": "noteOn",
+          "note": 26,
+          "velocity": 0.5,
+          "sample": 992
+        },
+        {
+          "type": "noteOff",
+          "note": 26,
+          "velocity": 0.0,
+          "sample": 1004
+        },
+        {
+          "type": "noteOn",
+          "note": 33,
+          "velocity": 0.5,
+          "sample": 1008
+        },
+        {
+          "type": "noteOff",
+          "note": 33,
+          "velocity": 0.0,
+          "sample": 1020
+        },
+        {
+          "type": "noteOn",
+          "note": 40,
+          "velocity": 0.5,
+          "sample": 1024
+        },
+        {
+          "type": "noteOff",
+          "note": 40,
+          "velocity": 0.0,
+          "sample": 1036
+        },
+        {
+          "type": "noteOn",
+          "note": 47,
+          "velocity": 0.5,
+          "sample": 1040
+        },
+        {
+          "type": "noteOff",
+          "note": 47,
+          "velocity": 0.0,
+          "sample": 1052
+        },
+        {
+          "type": "noteOn",
+          "note": 54,
+          "velocity": 0.5,
+          "sample": 1056
+        },
+        {
+          "type": "noteOff",
+          "note": 54,
+          "velocity": 0.0,
+          "sample": 1068
+        },
+        {
+          "type": "noteOn",
+          "note": 61,
+          "velocity": 0.5,
+          "sample": 1072
+        },
+        {
+          "type": "noteOff",
+          "note": 61,
+          "velocity": 0.0,
+          "sample": 1084
+        },
+        {
+          "type": "noteOn",
+          "note": 68,
+          "velocity": 0.5,
+          "sample": 1088
+        },
+        {
+          "type": "noteOff",
+          "note": 68,
+          "velocity": 0.0,
+          "sample": 1100
+        },
+        {
+          "type": "noteOn",
+          "note": 75,
+          "velocity": 0.5,
+          "sample": 1104
+        },
+        {
+          "type": "noteOff",
+          "note": 75,
+          "velocity": 0.0,
+          "sample": 1116
+        },
+        {
+          "type": "noteOn",
+          "note": 82,
+          "velocity": 0.5,
+          "sample": 1120
+        },
+        {
+          "type": "noteOff",
+          "note": 82,
+          "velocity": 0.0,
+          "sample": 1132
+        },
+        {
+          "type": "noteOn",
+          "note": 89,
+          "velocity": 0.5,
+          "sample": 1136
+        },
+        {
+          "type": "noteOff",
+          "note": 89,
+          "velocity": 0.0,
+          "sample": 1148
+        },
+        {
+          "type": "noteOn",
+          "note": 24,
+          "velocity": 0.5,
+          "sample": 1152
+        },
+        {
+          "type": "noteOff",
+          "note": 24,
+          "velocity": 0.0,
+          "sample": 1164
+        },
+        {
+          "type": "noteOn",
+          "note": 31,
+          "velocity": 0.5,
+          "sample": 1168
+        },
+        {
+          "type": "noteOff",
+          "note": 31,
+          "velocity": 0.0,
+          "sample": 1180
+        },
+        {
+          "type": "noteOn",
+          "note": 38,
+          "velocity": 0.5,
+          "sample": 1184
+        },
+        {
+          "type": "noteOff",
+          "note": 38,
+          "velocity": 0.0,
+          "sample": 1196
+        },
+        {
+          "type": "noteOn",
+          "note": 45,
+          "velocity": 0.5,
+          "sample": 1200
+        },
+        {
+          "type": "noteOff",
+          "note": 45,
+          "velocity": 0.0,
+          "sample": 1212
+        },
+        {
+          "type": "noteOn",
+          "note": 52,
+          "velocity": 0.5,
+          "sample": 1216
+        },
+        {
+          "type": "noteOff",
+          "note": 52,
+          "velocity": 0.0,
+          "sample": 1228
+        },
+        {
+          "type": "noteOn",
+          "note": 59,
+          "velocity": 0.5,
+          "sample": 1232
+        },
+        {
+          "type": "noteOff",
+          "note": 59,
+          "velocity": 0.0,
+          "sample": 1244
+        },
+        {
+          "type": "noteOn",
+          "note": 66,
+          "velocity": 0.5,
+          "sample": 1248
+        },
+        {
+          "type": "noteOff",
+          "note": 66,
+          "velocity": 0.0,
+          "sample": 1260
+        },
+        {
+          "type": "noteOn",
+          "note": 73,
+          "velocity": 0.5,
+          "sample": 1264
+        },
+        {
+          "type": "noteOff",
+          "note": 73,
+          "velocity": 0.0,
+          "sample": 1276
+        },
+        {
+          "type": "noteOn",
+          "note": 80,
+          "velocity": 0.5,
+          "sample": 1280
+        },
+        {
+          "type": "noteOff",
+          "note": 80,
+          "velocity": 0.0,
+          "sample": 1292
+        },
+        {
+          "type": "noteOn",
+          "note": 87,
+          "velocity": 0.5,
+          "sample": 1296
+        },
+        {
+          "type": "noteOff",
+          "note": 87,
+          "velocity": 0.0,
+          "sample": 1308
+        },
+        {
+          "type": "noteOn",
+          "note": 94,
+          "velocity": 0.5,
+          "sample": 1312
+        },
+        {
+          "type": "noteOff",
+          "note": 94,
+          "velocity": 0.0,
+          "sample": 1324
+        },
+        {
+          "type": "noteOn",
+          "note": 29,
+          "velocity": 0.5,
+          "sample": 1328
+        },
+        {
+          "type": "noteOff",
+          "note": 29,
+          "velocity": 0.0,
+          "sample": 1340
+        },
+        {
+          "type": "noteOn",
+          "note": 36,
+          "velocity": 0.5,
+          "sample": 1344
+        },
+        {
+          "type": "noteOff",
+          "note": 36,
+          "velocity": 0.0,
+          "sample": 1356
+        },
+        {
+          "type": "noteOn",
+          "note": 43,
+          "velocity": 0.5,
+          "sample": 1360
+        },
+        {
+          "type": "noteOff",
+          "note": 43,
+          "velocity": 0.0,
+          "sample": 1372
+        },
+        {
+          "type": "noteOn",
+          "note": 50,
+          "velocity": 0.5,
+          "sample": 1376
+        },
+        {
+          "type": "noteOff",
+          "note": 50,
+          "velocity": 0.0,
+          "sample": 1388
+        },
+        {
+          "type": "noteOn",
+          "note": 57,
+          "velocity": 0.5,
+          "sample": 1392
+        },
+        {
+          "type": "noteOff",
+          "note": 57,
+          "velocity": 0.0,
+          "sample": 1404
+        },
+        {
+          "type": "noteOn",
+          "note": 64,
+          "velocity": 0.5,
+          "sample": 1408
+        },
+        {
+          "type": "noteOff",
+          "note": 64,
+          "velocity": 0.0,
+          "sample": 1420
+        },
+        {
+          "type": "noteOn",
+          "note": 71,
+          "velocity": 0.5,
+          "sample": 1424
+        },
+        {
+          "type": "noteOff",
+          "note": 71,
+          "velocity": 0.0,
+          "sample": 1436
+        },
+        {
+          "type": "noteOn",
+          "note": 78,
+          "velocity": 0.5,
+          "sample": 1440
+        },
+        {
+          "type": "noteOff",
+          "note": 78,
+          "velocity": 0.0,
+          "sample": 1452
+        },
+        {
+          "type": "noteOn",
+          "note": 85,
+          "velocity": 0.5,
+          "sample": 1456
+        },
+        {
+          "type": "noteOff",
+          "note": 85,
+          "velocity": 0.0,
+          "sample": 1468
+        },
+        {
+          "type": "noteOn",
+          "note": 92,
+          "velocity": 0.5,
+          "sample": 1472
+        },
+        {
+          "type": "noteOff",
+          "note": 92,
+          "velocity": 0.0,
+          "sample": 1484
+        },
+        {
+          "type": "noteOn",
+          "note": 27,
+          "velocity": 0.5,
+          "sample": 1488
+        },
+        {
+          "type": "noteOff",
+          "note": 27,
+          "velocity": 0.0,
+          "sample": 1500
+        },
+        {
+          "type": "noteOn",
+          "note": 34,
+          "velocity": 0.5,
+          "sample": 1504
+        },
+        {
+          "type": "noteOff",
+          "note": 34,
+          "velocity": 0.0,
+          "sample": 1516
+        },
+        {
+          "type": "noteOn",
+          "note": 41,
+          "velocity": 0.5,
+          "sample": 1520
+        },
+        {
+          "type": "noteOff",
+          "note": 41,
+          "velocity": 0.0,
+          "sample": 1532
+        },
+        {
+          "type": "noteOn",
+          "note": 48,
+          "velocity": 0.5,
+          "sample": 1536
+        },
+        {
+          "type": "noteOff",
+          "note": 48,
+          "velocity": 0.0,
+          "sample": 1548
+        },
+        {
+          "type": "noteOn",
+          "note": 55,
+          "velocity": 0.5,
+          "sample": 1552
+        },
+        {
+          "type": "noteOff",
+          "note": 55,
+          "velocity": 0.0,
+          "sample": 1564
+        },
+        {
+          "type": "noteOn",
+          "note": 62,
+          "velocity": 0.5,
+          "sample": 1568
+        },
+        {
+          "type": "noteOff",
+          "note": 62,
+          "velocity": 0.0,
+          "sample": 1580
+        },
+        {
+          "type": "noteOn",
+          "note": 69,
+          "velocity": 0.5,
+          "sample": 1584
+        },
+        {
+          "type": "noteOff",
+          "note": 69,
+          "velocity": 0.0,
+          "sample": 1596
+        },
+        {
+          "type": "noteOn",
+          "note": 76,
+          "velocity": 0.5,
+          "sample": 1600
+        },
+        {
+          "type": "noteOff",
+          "note": 76,
+          "velocity": 0.0,
+          "sample": 1612
+        },
+        {
+          "type": "noteOn",
+          "note": 83,
+          "velocity": 0.5,
+          "sample": 1616
+        },
+        {
+          "type": "noteOff",
+          "note": 83,
+          "velocity": 0.0,
+          "sample": 1628
+        },
+        {
+          "type": "noteOn",
+          "note": 90,
+          "velocity": 0.5,
+          "sample": 1632
+        },
+        {
+          "type": "noteOff",
+          "note": 90,
+          "velocity": 0.0,
+          "sample": 1644
+        },
+        {
+          "type": "noteOn",
+          "note": 25,
+          "velocity": 0.5,
+          "sample": 1648
+        },
+        {
+          "type": "noteOff",
+          "note": 25,
+          "velocity": 0.0,
+          "sample": 1660
+        },
+        {
+          "type": "noteOn",
+          "note": 32,
+          "velocity": 0.5,
+          "sample": 1664
+        },
+        {
+          "type": "noteOff",
+          "note": 32,
+          "velocity": 0.0,
+          "sample": 1676
+        },
+        {
+          "type": "noteOn",
+          "note": 39,
+          "velocity": 0.5,
+          "sample": 1680
+        },
+        {
+          "type": "noteOff",
+          "note": 39,
+          "velocity": 0.0,
+          "sample": 1692
+        },
+        {
+          "type": "noteOn",
+          "note": 46,
+          "velocity": 0.5,
+          "sample": 1696
+        },
+        {
+          "type": "noteOff",
+          "note": 46,
+          "velocity": 0.0,
+          "sample": 1708
+        },
+        {
+          "type": "noteOn",
+          "note": 53,
+          "velocity": 0.5,
+          "sample": 1712
+        },
+        {
+          "type": "noteOff",
+          "note": 53,
+          "velocity": 0.0,
+          "sample": 1724
+        },
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.5,
+          "sample": 1728
+        },
+        {
+          "type": "noteOff",
+          "note": 60,
+          "velocity": 0.0,
+          "sample": 1740
+        },
+        {
+          "type": "noteOn",
+          "note": 67,
+          "velocity": 0.5,
+          "sample": 1744
+        },
+        {
+          "type": "noteOff",
+          "note": 67,
+          "velocity": 0.0,
+          "sample": 1756
+        },
+        {
+          "type": "noteOn",
+          "note": 74,
+          "velocity": 0.5,
+          "sample": 1760
+        },
+        {
+          "type": "noteOff",
+          "note": 74,
+          "velocity": 0.0,
+          "sample": 1772
+        },
+        {
+          "type": "noteOn",
+          "note": 81,
+          "velocity": 0.5,
+          "sample": 1776
+        },
+        {
+          "type": "noteOff",
+          "note": 81,
+          "velocity": 0.0,
+          "sample": 1788
+        },
+        {
+          "type": "noteOn",
+          "note": 88,
+          "velocity": 0.5,
+          "sample": 1792
+        },
+        {
+          "type": "noteOff",
+          "note": 88,
+          "velocity": 0.0,
+          "sample": 1804
+        },
+        {
+          "type": "noteOn",
+          "note": 95,
+          "velocity": 0.5,
+          "sample": 1808
+        },
+        {
+          "type": "noteOff",
+          "note": 95,
+          "velocity": 0.0,
+          "sample": 1820
+        },
+        {
+          "type": "noteOn",
+          "note": 30,
+          "velocity": 0.5,
+          "sample": 1824
+        },
+        {
+          "type": "noteOff",
+          "note": 30,
+          "velocity": 0.0,
+          "sample": 1836
+        },
+        {
+          "type": "noteOn",
+          "note": 37,
+          "velocity": 0.5,
+          "sample": 1840
+        },
+        {
+          "type": "noteOff",
+          "note": 37,
+          "velocity": 0.0,
+          "sample": 1852
+        },
+        {
+          "type": "noteOn",
+          "note": 44,
+          "velocity": 0.5,
+          "sample": 1856
+        },
+        {
+          "type": "noteOff",
+          "note": 44,
+          "velocity": 0.0,
+          "sample": 1868
+        },
+        {
+          "type": "noteOn",
+          "note": 51,
+          "velocity": 0.5,
+          "sample": 1872
+        },
+        {
+          "type": "noteOff",
+          "note": 51,
+          "velocity": 0.0,
+          "sample": 1884
+        },
+        {
+          "type": "noteOn",
+          "note": 58,
+          "velocity": 0.5,
+          "sample": 1888
+        },
+        {
+          "type": "noteOff",
+          "note": 58,
+          "velocity": 0.0,
+          "sample": 1900
+        },
+        {
+          "type": "noteOn",
+          "note": 65,
+          "velocity": 0.5,
+          "sample": 1904
+        },
+        {
+          "type": "noteOff",
+          "note": 65,
+          "velocity": 0.0,
+          "sample": 1916
+        },
+        {
+          "type": "noteOn",
+          "note": 72,
+          "velocity": 0.5,
+          "sample": 1920
+        },
+        {
+          "type": "noteOff",
+          "note": 72,
+          "velocity": 0.0,
+          "sample": 1932
+        },
+        {
+          "type": "noteOn",
+          "note": 79,
+          "velocity": 0.5,
+          "sample": 1936
+        },
+        {
+          "type": "noteOff",
+          "note": 79,
+          "velocity": 0.0,
+          "sample": 1948
+        },
+        {
+          "type": "noteOn",
+          "note": 86,
+          "velocity": 0.5,
+          "sample": 1952
+        },
+        {
+          "type": "noteOff",
+          "note": 86,
+          "velocity": 0.0,
+          "sample": 1964
+        },
+        {
+          "type": "noteOn",
+          "note": 93,
+          "velocity": 0.5,
+          "sample": 1968
+        },
+        {
+          "type": "noteOff",
+          "note": 93,
+          "velocity": 0.0,
+          "sample": 1980
+        },
+        {
+          "type": "noteOn",
+          "note": 28,
+          "velocity": 0.5,
+          "sample": 1984
+        },
+        {
+          "type": "noteOff",
+          "note": 28,
+          "velocity": 0.0,
+          "sample": 1996
+        },
+        {
+          "type": "noteOn",
+          "note": 35,
+          "velocity": 0.5,
+          "sample": 2000
+        },
+        {
+          "type": "noteOff",
+          "note": 35,
+          "velocity": 0.0,
+          "sample": 2012
+        },
+        {
+          "type": "noteOn",
+          "note": 42,
+          "velocity": 0.5,
+          "sample": 2016
+        },
+        {
+          "type": "noteOff",
+          "note": 42,
+          "velocity": 0.0,
+          "sample": 2028
+        },
+        {
+          "type": "noteOn",
+          "note": 49,
+          "velocity": 0.5,
+          "sample": 2032
+        },
+        {
+          "type": "noteOff",
+          "note": 49,
+          "velocity": 0.0,
+          "sample": 2044
+        }
+      ]
+    },
+    {
+      "id": "state-restore",
+      "groups": [
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 1.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051244,
+      "preset": "VOID GLASS",
+      "parameters": {
+        "reverbMix": 0.5,
+        "delayMix": 0.3
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "delay-impulse",
+      "groups": [
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 1.0,
+      "seed": 1397051245,
+      "preset": "CHROME PLUCK",
+      "parameters": {
+        "delayMix": 0.5,
+        "delayTime": 0.25
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "reverb-impulse",
+      "groups": [
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 1.0,
+      "seed": 1397051246,
+      "preset": "VOID GLASS",
+      "parameters": {
+        "reverbMix": 0.6,
+        "reverbSize": 0.8
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "combined-effects",
+      "groups": [
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 1.0,
+      "seed": 1397051247,
+      "preset": "NEON PULSE",
+      "parameters": {
+        "delayMix": 0.35,
+        "delayTime": 0.25,
+        "reverbMix": 0.3,
+        "reverbSize": 0.6
+      },
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 0.8,
+          "sample": 0
+        }
+      ]
+    },
+    {
+      "id": "init-patch-c4",
+      "groups": [
+        "foundation",
+        "release"
+      ],
+      "sampleRate": 48000,
+      "blockSize": 128,
+      "channels": 2,
+      "durationSeconds": 2.0,
+      "tailSeconds": 0.5,
+      "seed": 1397051300,
+      "preset": "INIT",
+      "parameters": {},
+      "midi": [
+        {
+          "type": "noteOn",
+          "note": 60,
+          "velocity": 1.0,
+          "sample": 0
+        },
+        {
+          "type": "noteOff",
+          "note": 60,
+          "velocity": 0.0,
+          "sample": 48000
+        }
+      ],
+      "notes": "D0-6 acceptance fixture: INIT patch at C4, full velocity."
+    }
   ]
 }

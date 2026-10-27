@@ -28,6 +28,7 @@ juce::var makeQualityReport (const QualityReportData& data)
     root->setProperty ("channels", data.channels);
     root->setProperty ("seed", (int64_t) data.seed);
     root->setProperty ("parameterStateHash", data.parameterStateHash);
+    root->setProperty ("appliedState", data.appliedState);
     root->setProperty ("durationSeconds", data.durationSeconds);
     root->setProperty ("tailSeconds", data.tailSeconds);
     auto metrics = std::make_unique<juce::DynamicObject>();

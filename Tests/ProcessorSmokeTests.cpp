@@ -131,8 +131,8 @@ int main()
 
     ok &= check (processor.parameters.getParameter ("osc3Pos") != nullptr,
                  "third oscillator parameter is registered");
-    ok &= check (HybridWavetableAudioProcessor::getFactoryPresetNames().size() == 11,
-                 "eleven factory presets are available");
+    ok &= check (HybridWavetableAudioProcessor::getFactoryPresetNames().size() == 12,
+                 "twelve factory presets are available");
     ok &= check (processor.parameters.getParameter ("osc2Tune") != nullptr
                      && std::abs (processor.parameters.getRawParameterValue ("osc2Tune")->load()) < 0.001f,
                  "default tuning is unison pitch across oscillators");
@@ -200,6 +200,35 @@ int main()
                                                - monoBuffer.getSample (1, sample)));
     ok &= check (monoDifference < 1.0e-5f,
                  "master width zero collapses the voice to mono");
+
+    // Each oscillator carries its own spread. SynthVoice used to negate osc 1
+    // and osc 3's spread before handing it to the unison layout, which clamps
+    // the value to [0, 1] - so those two oscillators rendered mono no matter
+    // what the user dialled in, and only osc 2 could pan. Check every
+    // oscillator alone rather than just osc 1, because that sign error was
+    // invisible to a test that only exercised one of them.
+    for (const auto* prefix : { "osc1", "osc2", "osc3" })
+    {
+        const auto spreadProcessor = std::make_unique<HybridWavetableAudioProcessor>();
+        spreadProcessor->prepareToPlay (48000.0, 512);
+        for (const auto* other : { "osc1", "osc2", "osc3" })
+            setPlainParameter (*spreadProcessor, (juce::String (other) + "Level").toRawUTF8(),
+                               std::string (prefix) == other ? 1.0f : 0.0f);
+        setPlainParameter (*spreadProcessor, (juce::String (prefix) + "Spread").toRawUTF8(), 1.0f);
+        setPlainParameter (*spreadProcessor, "masterWidth", 1.0f);
+        juce::AudioBuffer<float> spreadBuffer (2, 512);
+        juce::MidiBuffer spreadMidi;
+        spreadMidi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+        spreadProcessor->processBlock (spreadBuffer, spreadMidi);
+        float perOscDifference = 0.0f;
+        for (int sample = 0; sample < spreadBuffer.getNumSamples(); ++sample)
+            perOscDifference = juce::jmax (perOscDifference,
+                                           std::abs (spreadBuffer.getSample (0, sample)
+                                                     - spreadBuffer.getSample (1, sample)));
+        const auto spreadMessage = juce::String (prefix) + " spread produces a stereo image, difference was "
+                                   + juce::String (perOscDifference);
+        ok &= check (perOscDifference > 1.0e-4f, spreadMessage.toRawUTF8());
+    }
 
     // The fractional delay must remain valid at the highest supported sample
     // rates. This catches a fixed-size delay line that cannot hold 1.5 seconds
@@ -587,22 +616,137 @@ int main()
                 ok &= check (std::abs (cutoffParam->convertFrom0to1 (cutoffParam->getValue()) - before) < 1.0f,
                              "A/B toggle restores the leaving state");
             }
-            // UX-5: resize boundary - every visible child stays inside.
-            for (int sizeIndex = 0; sizeIndex < 2; ++sizeIndex)
+            // UX-5: every visible child stays inside the editor, and no two
+            // controls share pixels, in every layout at both size limits and on
+            // every page. A control that overlaps another is unreadable or
+            // unclickable whichever one is on top, so this is a hard gate.
+            std::set<std::string> layoutProblems;
+            auto* editorForNames = uiEditor.get();
+            auto labelOf = [editorForNames] (juce::Component* c)
             {
-                uiEditor->setSize (sizeIndex == 0 ? 1120 : 1800, sizeIndex == 0 ? 760 : 1140);
-                for (int i = 0; i < uiEditor->getNumChildComponents(); ++i)
+                auto id = c->getComponentID();
+                if (id.isEmpty()) id = c->getName();
+                if (id.isEmpty()) id = "child" + juce::String (editorForNames->getIndexOfChildComponent (c));
+                return id.toStdString() + "[" + typeid (*c).name() + " " + c->getBounds().toString().toStdString() + "]";
+            };
+            for (int type = 30; type < 60; ++type)
+            {
+                typedEditor->applyUiType (type);
+                for (int sizeIndex = 0; sizeIndex < 2; ++sizeIndex)
                 {
-                    auto* child = uiEditor->getChildComponent (i);
-                    if (child->isVisible() && ! uiEditor->getLocalBounds().contains (child->getBounds()))
+                    uiEditor->setSize (sizeIndex == 0 ? 1120 : 1800, sizeIndex == 0 ? 760 : 1140);
+                    for (int page = 0; page < HybridWavetableAudioProcessorEditor::pageCount; ++page)
                     {
-                        std::cerr << "OVERFLOW child " << i << " name=" << child->getName()
-                                  << " bounds " << child->getBounds().toString() << " in "
-                                  << uiEditor->getBounds().toString() << std::endl;
-                        ok = false;
+                        typedEditor->setActivePage (page);
+                        std::vector<juce::Component*> children;
+                        for (int i = 0; i < uiEditor->getNumChildComponents(); ++i)
+                        {
+                            auto* child = uiEditor->getChildComponent (i);
+                            if (child->isVisible() && ! child->getBounds().isEmpty())
+                                children.push_back (child);
+                        }
+                        const auto where = " type " + std::to_string (type)
+                                         + (sizeIndex == 0 ? " min" : " max")
+                                         + " page " + std::to_string (page);
+                        for (auto* child : children)
+                            if (! uiEditor->getLocalBounds().contains (child->getBounds()))
+                                layoutProblems.insert ("OUTSIDE " + labelOf (child) + where);
+                        for (size_t a = 0; a < children.size(); ++a)
+                            for (size_t b = a + 1; b < children.size(); ++b)
+                                if (children[a]->getBounds().intersects (children[b]->getBounds()))
+                                    layoutProblems.insert ("OVERLAP " + labelOf (children[a]) + " / "
+                                                           + labelOf (children[b]) + where);
                     }
                 }
             }
+            for (const auto& problem : layoutProblems)
+                std::cerr << "LAYOUT " << problem << std::endl;
+            ok &= check (layoutProblems.empty(), "no control overlaps or leaves the editor in any layout");
+            // UX-7: every parameter has a control in the editor (no parameter is
+            // reachable only through host automation), and for every layout at
+            // both size limits each page keeps its controls inside the editor,
+            // usable in size and clear of every other control.
+            for (auto* parameter : uiProcessor.getParameters())
+                if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameter))
+                {
+                    bool found = false;
+                    for (int i = 0; i < typedEditor->getNumChildComponents() && ! found; ++i)
+                        found = typedEditor->getChildComponent (i)->getComponentID() == withId->paramID;
+                    const auto message = "editor has a control for parameter " + withId->paramID.toStdString();
+                    ok &= check (found, message.c_str());
+                }
+            // UX-7: unit-bearing parameter text parses back to (about) the value
+            // it was printed from, so typed entry in a host or the editor lands
+            // where the readout says. 4 % of the range admits the display
+            // rounding (whole percent, whole unison voices) but catches unit
+            // mistakes such as ms vs s, Hz vs kHz or an undivided percent.
+            for (auto* parameter : uiProcessor.getParameters())
+                if (auto* floatParameter = dynamic_cast<juce::AudioParameterFloat*> (parameter))
+                {
+                    const auto& range = floatParameter->getNormalisableRange();
+                    const float span = range.end - range.start;
+                    for (const float normalised : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+                    {
+                        // getText/getValueForText are public on the base class only.
+                        const auto text = parameter->getText (normalised, 64);
+                        const float back = range.convertFrom0to1 (parameter->getValueForText (text));
+                        const float printed = range.convertFrom0to1 (normalised);
+                        // Unison prints the voice count SynthVoice actually uses
+                        // (juce::roundToInt), so it must parse back to exactly that.
+                        const bool wholeVoices = floatParameter->paramID.endsWith ("Unison");
+                        const float expected = wholeVoices ? (float) juce::roundToInt (printed) : printed;
+                        const float tolerance = wholeVoices ? 1.0e-4f : 0.04f * span;
+                        if (std::abs (back - expected) > tolerance)
+                        {
+                            const auto message = "parameter text round-trips: " + floatParameter->paramID.toStdString()
+                                                 + " printed \"" + text.toStdString() + "\" for " + std::to_string (printed)
+                                                 + " parsed " + std::to_string (back);
+                            ok &= check (false, message.c_str());
+                        }
+                    }
+                }
+            int pageFailures = 0;
+            for (int type = 30; type < 60; ++type)
+            {
+                typedEditor->applyUiType (type);
+                for (int sizeIndex = 0; sizeIndex < 2; ++sizeIndex)
+                {
+                    uiEditor->setSize (sizeIndex == 0 ? 1120 : 1800, sizeIndex == 0 ? 760 : 1140);
+                    for (int page = 0; page < HybridWavetableAudioProcessorEditor::pageCount; ++page)
+                    {
+                        typedEditor->setActivePage (page);
+                        std::vector<juce::Component*> controls;
+                        for (int i = 0; i < uiEditor->getNumChildComponents(); ++i)
+                        {
+                            auto* child = uiEditor->getChildComponent (i);
+                            if (child->isVisible() && (dynamic_cast<juce::Slider*> (child) != nullptr
+                                                       || dynamic_cast<juce::ComboBox*> (child) != nullptr
+                                                       || dynamic_cast<juce::Button*> (child) != nullptr
+                                                       || dynamic_cast<WavetableEditorComponent*> (child) != nullptr))
+                                controls.push_back (child);
+                        }
+                        for (auto* control : controls)
+                        {
+                            const auto& properties = control->getProperties();
+                            if (! properties.contains ("seoulPage") && ! properties.contains ("seoulPageTab"))
+                                continue;
+                            bool bad = ! uiEditor->getLocalBounds().contains (control->getBounds());
+                            if (dynamic_cast<juce::Slider*> (control) != nullptr)
+                                bad = bad || control->getWidth() < 50 || control->getHeight() < 60;
+                            for (auto* other : controls)
+                                if (other != control && other->getBounds().intersects (control->getBounds()))
+                                    bad = true;
+                            if (bad && ++pageFailures <= 10)
+                                std::cerr << "PAGE LAYOUT type " << type << " size " << sizeIndex << " page " << page
+                                          << " control " << control->getComponentID() << " "
+                                          << control->getBounds().toString() << std::endl;
+                        }
+                    }
+                }
+            }
+            ok &= check (pageFailures == 0, "every page lays out inside the editor without overlaps");
+            typedEditor->setActivePage (0);
+
             // UX-6: the editor participates in keyboard focus (Inspector
             // Cmd+I coexists since neither the editor nor children grab keys).
             ok &= check (typedEditor->getWantsKeyboardFocus(), "editor accepts keyboard focus");
