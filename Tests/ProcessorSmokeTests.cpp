@@ -728,6 +728,9 @@ int main()
                         }
                     }
                 }
+            // The default output knob reads the applied gain (-16 stored + 10 dB makeup).
+            ok &= check (uiProcessor.parameters.getParameter ("output")->getCurrentValueAsText().startsWith ("-6.0"),
+                         "output knob readout includes the makeup gain");
             int pageFailures = 0;
             for (int type = 30; type < 60; ++type)
             {

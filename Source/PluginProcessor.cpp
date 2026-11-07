@@ -309,8 +309,12 @@ juce::AudioParameterFloatAttributes forID (const juce::String& id)
                          const float n = number (t);
                          return t.containsIgnoreCase ("k") ? n * 1000.0f : n;
                      });
-    if (id == "filterDrive" || id == "output")
+    if (id == "filterDrive")
         return make ([] (float v) { return fixed (v, 1) + " dB"; }, number);
+    // The knob reads the gain actually applied, which includes the fixed post-voice makeup.
+    if (id == "output")
+        return make ([] (float v) { return fixed (v + outputMakeupDb, 1) + " dB"; },
+                     [] (const juce::String& t) { return number (t) - outputMakeupDb; });
     if (id.endsWith ("Attack") || id.endsWith ("Decay") || id.endsWith ("Release") || id == "delayTime")
         return make (timeText, timeValue);
     if (id.endsWith ("Rate")) // lfo1Rate, lfo2Rate, driftRate, arpRate (steps per second)
