@@ -19,7 +19,7 @@
         "osc2Level": 0.0,
         "osc3Level": 0.0,
         "saturation": 0.0,
-        "output": -6.0
+        "output": -16.0
       },
       "midi": [
         {
@@ -141,7 +141,7 @@
       "seed": 1397051226,
       "preset": "FIFTHS",
       "parameters": {
-        "output": -8.0
+        "output": -18.0
       },
       "midi": [
         {

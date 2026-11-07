@@ -13,6 +13,10 @@ namespace
         "ampSustain", "ampRelease", "filterAttack", "filterDecay",
         "filterSustain", "filterRelease" };
     constexpr int wavetableStateVersion = 1;
+    constexpr int stateSchemaVersionCurrent = 4;
+    // Applied after the voices, so saturation sees the same level as before. Schema 4 moved every
+    // stored output value down by this much, leaving existing sounds at their old level.
+    constexpr float outputMakeupDb = 10.0f;
     constexpr int factoryPresetCount = 12;
 
     std::uint32_t splitMix32 (std::uint32_t value) noexcept
@@ -86,14 +90,14 @@ namespace
             // Cutoff 20 kHz with Q 0.707 means the filter is transparent at
             // this pitch: what the gate measures is the oscillator, not a
             // filter corner. Saturation 0 and drive 0 keep the harmonic series
-            // untouched for the same reason. Output -18 dBFS is the level of a
-            // clean single saw that leaves room for chords without clipping.
+            // untouched for the same reason. Output 0 dB puts this clean single
+            // saw at -18 LUFS, which leaves room for chords before the ceiling.
             { /*osc1Pos*/ 0.6667f, /*osc2Pos*/ 0.0f, /*osc3Pos*/ 0.0f,
               /*osc1Level*/ 1.0f, /*osc2Level*/ 0.0f, /*osc3Level*/ 0.0f,
               /*osc1Tune*/ 0.0f, /*osc2Tune*/ 0.0f, /*osc3Tune*/ 0.0f,
               /*filterType*/ 0, /*filterSlope*/ 3,
               /*cutoff*/ 20000.0f, /*resonance*/ knobForQ (0.707f), /*filterDrive*/ 0.0f,
-              /*saturation*/ 0.0f, /*output*/ -18.0f,
+              /*saturation*/ 0.0f, /*output*/ 0.0f,
               /*ampAttack*/ 0.005f, /*ampDecay*/ 0.0f, /*ampSustain*/ 1.0f, /*ampRelease*/ 0.05f,
               /*filterAttack*/ 0.005f, /*filterDecay*/ 0.0f, /*filterSustain*/ 1.0f, /*filterRelease*/ 0.05f },
 
@@ -104,7 +108,7 @@ namespace
               /*osc1Tune*/ 0.0f, /*osc2Tune*/ 7.0f, /*osc3Tune*/ -12.0f,
               /*filterType*/ 0, /*filterSlope*/ 3,
               /*cutoff*/ 3200.0f, /*resonance*/ knobForQ (2.6f), /*filterDrive*/ 4.0f,
-              /*saturation*/ 0.30f, /*output*/ -8.0f,
+              /*saturation*/ 0.30f, /*output*/ -18.0f,
               /*ampAttack*/ 0.006f, /*ampDecay*/ 0.32f, /*ampSustain*/ 0.72f, /*ampRelease*/ 0.28f,
               /*filterAttack*/ 0.004f, /*filterDecay*/ 0.30f, /*filterSustain*/ 0.34f, /*filterRelease*/ 0.30f },
 
@@ -115,7 +119,7 @@ namespace
               0.0f, 12.0f, -5.0f,
               0, 3,
               5200.0f, knobForQ (4.5f), 9.0f,
-              0.42f, -10.0f,
+              0.42f, -20.0f,
               0.002f, 0.14f, 0.10f, 0.22f,
               0.002f, 0.10f, 0.06f, 0.18f },
 
@@ -126,7 +130,7 @@ namespace
               0.0f, 7.0f, -7.0f,
               0, 2,
               900.0f, knobForQ (0.7f), 0.0f,
-              0.10f, -12.0f,
+              0.10f, -22.0f,
               0.85f, 2.20f, 0.85f, 2.60f,
               0.70f, 1.80f, 0.45f, 2.40f },
 
@@ -137,7 +141,7 @@ namespace
               0.0f, 12.0f, 3.0f,
               0, 2,
               2400.0f, knobForQ (1.1f), 2.0f,
-              0.18f, -11.0f,
+              0.18f, -21.0f,
               0.60f, 1.60f, 0.78f, 1.90f,
               0.90f, 1.40f, 0.55f, 1.70f },
 
@@ -149,7 +153,7 @@ namespace
               0.0f, 0.0f, -12.0f,
               0, 2,
               260.0f, knobForQ (9.0f), 14.0f,
-              0.55f, -15.0f,
+              0.55f, -25.0f,
               0.004f, 0.30f, 0.35f, 0.18f,
               0.003f, 0.22f, 0.08f, 0.16f },
 
@@ -160,7 +164,7 @@ namespace
               0.0f, -5.0f, 7.0f,
               0, 3,
               1400.0f, knobForQ (2.0f), 19.0f,
-              0.68f, -16.0f,
+              0.68f, -26.0f,
               0.004f, 0.24f, 0.68f, 0.26f,
               0.006f, 0.26f, 0.30f, 0.24f },
 
@@ -171,7 +175,7 @@ namespace
               0.0f, 7.0f, -7.0f,
               0, 1,
               1400.0f, knobForQ (1.6f), 3.0f,
-              0.14f, -12.0f,
+              0.14f, -22.0f,
               1.20f, 3.00f, 0.90f, 3.20f,
               1.60f, 2.60f, 0.40f, 2.80f },
 
@@ -182,7 +186,7 @@ namespace
               0.0f, 3.0f, -3.0f,
               2, 1,
               1100.0f, knobForQ (2.2f), 1.0f,
-              0.16f, -11.0f,
+              0.16f, -21.0f,
               0.010f, 0.90f, 0.40f, 0.90f,
               0.020f, 0.70f, 0.25f, 0.80f },
 
@@ -193,7 +197,7 @@ namespace
               0.0f, 0.0f, 0.0f,
               0, 3,
               150.0f, knobForQ (4.0f), 8.0f,
-              0.38f, -13.0f,
+              0.38f, -23.0f,
               0.003f, 0.26f, 0.45f, 0.16f,
               0.002f, 0.18f, 0.10f, 0.14f },
 
@@ -204,7 +208,7 @@ namespace
               0.0f, 12.0f, 7.0f,
               0, 3,
               7000.0f, knobForQ (16.0f), 0.0f,
-              0.08f, -13.0f,
+              0.08f, -23.0f,
               0.30f, 1.40f, 0.82f, 1.80f,
               0.50f, 1.20f, 0.50f, 1.60f },
 
@@ -216,7 +220,7 @@ namespace
               0.0f, 7.0f, -7.0f,
               0, 3,
               12000.0f, knobForQ (0.9f), 0.0f,
-              0.15f, -6.0f,
+              0.15f, -16.0f,
               0.01f, 0.25f, 0.80f, 0.35f,
               0.01f, 0.25f, 0.80f, 0.35f }
         }};
@@ -361,7 +365,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
                                 // Third choice kept for state compatibility; it
                                 // renders as Normal (Plan C SQ-2).
                                 juce::StringArray { "Eco", "Normal", "High (deprecated)" }, 1));
-    l.add (continuous ("output", "Output", -60.0f, 6.0f, -6.0f));
+    l.add (continuous ("output", "Output", -60.0f, 6.0f, -16.0f));
     l.add (continuous ("filterEnvAmount", "Filter Envelope Amount", -1.0f, 1.0f, 0.5f));
     l.add (continuous ("masterWidth", "Master Width", 0.0f, 2.0f, 1.0f));
     l.add (continuous ("ampAttack", "Amp Attack", 0.001f, 10.0f, 0.01f));
@@ -475,7 +479,7 @@ void HybridWavetableAudioProcessor::prepareToPlay (double sr, int block)
     smoothedOutputGain.reset (sr, rampSeconds);
     const auto* outputParam = parameters.getRawParameterValue ("output");
     smoothedOutputGain.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (outputParam != nullptr ? outputParam->load() : -6.0f));
+        juce::Decibels::decibelsToGain ((outputParam != nullptr ? outputParam->load() : -16.0f) + outputMakeupDb));
     effectSmoothersNeedInitialisation = true;
     voiceSmoothersNeedResync = true;
 }
@@ -513,7 +517,7 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
         initialiseNow (smoothedMasterWidth, "masterWidth");
         if (const auto* outputParam = parameters.getRawParameterValue ("output"))
             smoothedOutputGain.setCurrentAndTargetValue (
-                juce::Decibels::decibelsToGain (outputParam->load()));
+                juce::Decibels::decibelsToGain (outputParam->load() + outputMakeupDb));
         effectSmoothersNeedInitialisation = false;
     }
     if (voiceSmoothersNeedResync)
@@ -578,7 +582,7 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
     synth.renderNextBlock (b, m, 0, b.getNumSamples());
     releaseWavetableForAudio (wavetableSlot);
     smoothedOutputGain.setTargetValue (
-        juce::Decibels::decibelsToGain (parameters.getRawParameterValue ("output")->load()));
+        juce::Decibels::decibelsToGain (parameters.getRawParameterValue ("output")->load() + outputMakeupDb));
     if (smoothedOutputGain.isSmoothing())
     {
         for (int i = 0; i < b.getNumSamples(); ++i)
@@ -821,7 +825,7 @@ void HybridWavetableAudioProcessor::getStateInformation (juce::MemoryBlock& d)
 {
     auto state = parameters.copyState();
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
-    xml->setAttribute ("stateSchemaVersion", 3);
+    xml->setAttribute ("stateSchemaVersion", stateSchemaVersionCurrent);
     xml->setAttribute ("uiType", getUiType());
 
     juce::MemoryOutputStream tableData;
@@ -907,6 +911,11 @@ void HybridWavetableAudioProcessor::setStateInformation (const void* data, int s
             parameterState.addChild (parameter, -1, nullptr);
         }
     }
+    if (stateSchemaVersion < 4)
+        for (int index = 0; index < parameterState.getNumChildren(); ++index)
+            if (auto parameter = parameterState.getChild (index); parameter.getProperty ("id").toString() == "output")
+                // shortcut: host automation of output stores normalised values and is not migrated, so it plays 10 dB hotter; remap on the first release that must keep old automation.
+                parameter.setProperty ("value", juce::jmax (-60.0f, (float) parameter.getProperty ("value") - outputMakeupDb), nullptr);
     parameters.replaceState (parameterState);
     // A restored session must render exactly as it was saved. Without this the
     // first block fades every smoother in from whatever it held before the

@@ -202,7 +202,7 @@ void configureAliasTone (HybridWavetableAudioProcessor& processor, float saturat
     set ("delayMix", 0.0f);
     set ("reverbMix", 0.0f);
     set ("masterWidth", 1.0f);
-    set ("output", 0.0f);
+    set ("output", -10.0f);
     set ("saturation", saturation);
     set ("saturationQuality", (float) quality);
 }
