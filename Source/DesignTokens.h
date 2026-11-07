@@ -254,7 +254,7 @@ namespace knob
     inline constexpr float valueCorner    = radius::sm;
     inline constexpr float dialTrimTop    = 18.0f;
     inline constexpr float dialTrimBottom = 25.0f;
-    inline constexpr float dialInset      = 10.0f;
+    inline constexpr float dialInset      = 6.0f;
     inline constexpr float dialScale      = 0.72f;
     inline constexpr float pointerRatio   = 0.29f;
     inline constexpr float pointerWidth   = stroke::medium;

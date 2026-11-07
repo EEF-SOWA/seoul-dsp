@@ -63,7 +63,7 @@ void configureWorstCasePatch (HybridWavetableAudioProcessor& processor, int satu
     setPlainParameter (processor, "driftDepth", 1.0f);
     setPlainParameter (processor, "ampAttack", 0.001f);
     setPlainParameter (processor, "ampSustain", 0.9f);
-    setPlainParameter (processor, "output", 0.0f);
+    setPlainParameter (processor, "output", -10.0f);
 }
 
 BenchResult runScenario (const std::string& scenario, int voiceCount,

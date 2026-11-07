@@ -29,7 +29,9 @@ void OutputSafety::process (juce::AudioBuffer<float>& buffer) noexcept
         auto* samples = buffer.getWritePointer (channel);
         for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
         {
-            auto value = dcBlockers[(size_t) channel].process (samples[sample]);
+            // NaN/Inf would stick in the blocker's history and poison every later sample.
+            // shortcut: only the output is protected, upstream filter/delay state is not cleared; reset it too if a render shows NaN latching there.
+            auto value = dcBlockers[(size_t) channel].process (std::isfinite (samples[sample]) ? samples[sample] : 0.0f);
             const auto magnitude = std::abs (value);
             if (magnitude > ceilingThreshold)
             {

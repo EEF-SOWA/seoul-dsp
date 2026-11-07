@@ -51,7 +51,7 @@ int main()
     const auto configure = [] (HybridWavetableAudioProcessor& processor)
     {
         setPlainParameter (processor, "randomPhase", 0.0f);
-        setPlainParameter (processor, "output", 0.0f);
+        setPlainParameter (processor, "output", -10.0f);
     };
     const auto first = OfflineRenderer::render (deterministic, configure);
     const auto second = OfflineRenderer::render (deterministic, configure);
@@ -64,7 +64,7 @@ int main()
     const auto randomizedFirst = OfflineRenderer::render (randomized, [] (auto& processor)
     {
         setPlainParameter (processor, "randomPhase", 1.0f);
-        setPlainParameter (processor, "output", 0.0f);
+        setPlainParameter (processor, "output", -10.0f);
     });
     test.expect (maxDifference (first, randomizedFirst, 1024) > 1.0e-6f,
                  "different seed changes randomized-phase onset");

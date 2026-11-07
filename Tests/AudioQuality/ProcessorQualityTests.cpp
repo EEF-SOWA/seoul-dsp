@@ -35,7 +35,7 @@ juce::AudioBuffer<float> renderIsolatedOscillator (const char* oscillator, const
         set ("osc3Level", std::strcmp (oscillator, "osc3") == 0 ? 1.0f : 0.0f);
         set ("osc1Unison", 1.0f);
         set (unisonId, (float) count);
-        set ("output", 0.0f);
+        set ("output", -10.0f);
     });
 }
 
@@ -112,7 +112,7 @@ juce::AudioBuffer<float> renderSlopeTone (int slope, int type, float tuneSemiton
         set ("delayMix", 0.0f);
         set ("reverbMix", 0.0f);
         set ("masterWidth", 1.0f);
-        set ("output", 0.0f);
+        set ("output", -10.0f);
     });
 }
 
@@ -195,7 +195,7 @@ juce::AudioBuffer<float> renderDriveTone (float driveDecibels)
         set ("delayMix", 0.0f);
         set ("reverbMix", 0.0f);
         set ("masterWidth", 1.0f);
-        set ("output", 0.0f);
+        set ("output", -10.0f);
     });
 }
 
@@ -220,7 +220,7 @@ juce::AudioBuffer<float> renderWithSaturation (float saturation)
         set ("osc3Level", 0.0f);
         set ("osc1Unison", 1.0f);
         set ("saturation", saturation);
-        set ("output", 0.0f);
+        set ("output", -10.0f);
     });
 }
 
@@ -277,7 +277,7 @@ juce::AudioBuffer<float> renderWorstCaseChord()
         set ("delayMix", 0.0f);
         set ("reverbMix", 0.0f);
         set ("masterWidth", 1.0f);
-        set ("output", -6.0f);
+        set ("output", -16.0f);
     });
 }
 
@@ -319,7 +319,7 @@ juce::AudioBuffer<float> renderHeldNote (
         set ("delayMix", 0.0f);
         set ("reverbMix", 0.0f);
         set ("masterWidth", 1.0f);
-        set ("output", 0.0f);
+        set ("output", -10.0f);
     }, onBlock);
 }
 
@@ -783,7 +783,7 @@ int main()
             set ("ampSustain", 1.0f);
             set ("delayMix", 0.0f);
             set ("reverbMix", 0.0f);
-            set ("output", 0.0f);
+            set ("output", -10.0f);
         });
         const int windowStart = (int) (0.2 * fixture.sampleRate);
         const int windowCount = (int) (0.2 * fixture.sampleRate);
@@ -827,7 +827,7 @@ int main()
                 set ("reverbMix", reverbMix);
                 set ("reverbSize", 0.8f);
                 set ("reverbDamping", 0.5f);
-                set ("output", 0.0f);
+                set ("output", -10.0f);
             });
         };
         const auto dry = renderTail (0.0f);
@@ -931,7 +931,7 @@ int main()
                 set ("ampAttack", 0.001f);
                 set ("ampDecay", 0.001f);
                 set ("ampSustain", 1.0f);
-                set ("output", 0.0f);
+                set ("output", -10.0f);
                 set ("velocitySense", sense);
             });
         };
@@ -978,7 +978,7 @@ int main()
                 set ("ampAttack", 0.001f);
                 set ("ampDecay", 0.001f);
                 set ("ampSustain", 1.0f);
-                set ("output", 0.0f);
+                set ("output", -10.0f);
                 set ("lfo1Rate", 2.0f);
                 set ("lfo1Depth", 1.0f);
                 set ("lfo1Destination", 2.0f); // wavetable position
@@ -1031,7 +1031,7 @@ int main()
                 set ("lfo2Depth", 0.0f);
                 set ("delayMix", 0.0f);
                 set ("reverbMix", 0.0f);
-                set ("output", 0.0f);
+                set ("output", -10.0f);
                 set ("ampAttack", 0.001f);
                 set ("ampDecay", 0.02f);
                 set ("ampSustain", 0.0f); // the first note decays out but stays held
@@ -1090,7 +1090,7 @@ int main()
                 set ("lfo2Depth", 0.0f);
                 set ("delayMix", 0.0f);
                 set ("reverbMix", 0.0f);
-                set ("output", 0.0f);
+                set ("output", -10.0f);
                 set ("ampAttack", 0.001f);
                 set ("ampDecay", 0.001f);
                 set ("ampSustain", 1.0f);
@@ -1166,7 +1166,7 @@ int main()
                 set ("lfo2Depth", 0.0f);
                 set ("delayMix", 0.0f);
                 set ("reverbMix", 0.0f);
-                set ("output", 0.0f);
+                set ("output", -10.0f);
                 set ("ampAttack", 0.001f);
                 set ("ampDecay", 0.001f);
                 set ("ampSustain", 1.0f);
@@ -1234,7 +1234,7 @@ int main()
                 set ("lfo2Depth", 0.0f);
                 set ("delayMix", 0.0f);
                 set ("reverbMix", 0.0f);
-                set ("output", 0.0f);
+                set ("output", -10.0f);
                 set ("ampAttack", 0.001f);
                 set ("ampDecay", 0.02f);
                 set ("ampSustain", 0.0f);

@@ -85,7 +85,7 @@ juce::String fixtureStateHash (const AudioQualityFixture& fixture, const Fixture
                       + ":" + juce::String (fixture.channels)
                       + ":" + juce::String (fixture.durationSeconds, 3)
                       + ":" + juce::String (fixture.tailSeconds, 3)
-                      + ":" + juce::String ((int64_t) fixture.randomSeed);
+                      + ":" + juce::String ((juce::int64) fixture.randomSeed);
     for (const auto& event : fixture.midi)
         text << ":" << event.sampleOffset << ":" << event.message.getDescription();
     return juce::SHA256 (text.toRawUTF8(), text.getNumBytesAsUTF8()).toHexString();

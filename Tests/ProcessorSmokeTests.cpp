@@ -237,7 +237,7 @@ int main()
     highRateProcessor->prepareToPlay (192000.0, 128);
     setPlainParameter (*highRateProcessor, "delayTime", 1.5f);
     setPlainParameter (*highRateProcessor, "delayMix", 1.0f);
-    setPlainParameter (*highRateProcessor, "output", 0.0f);
+    setPlainParameter (*highRateProcessor, "output", -10.0f);
     juce::AudioBuffer<float> highRateBuffer (2, 128);
     juce::MidiBuffer highRateMidi;
     highRateMidi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
@@ -269,7 +269,7 @@ int main()
     setPlainParameter (*dcProcessor, "ampSustain", 1.0f);
     setPlainParameter (*dcProcessor, "saturation", 0.0f);
     setPlainParameter (*dcProcessor, "filterDrive", 0.0f);
-    setPlainParameter (*dcProcessor, "output", 0.0f);
+    setPlainParameter (*dcProcessor, "output", -10.0f);
     double dcSum = 0.0;
     int dcSamples = 0;
     for (int blockIndex = 0; blockIndex < 375; ++blockIndex)
@@ -417,8 +417,8 @@ int main()
     juce::MemoryBlock state;
     processor.getStateInformation (state);
     std::unique_ptr<juce::XmlElement> savedXml (HybridWavetableAudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize()));
-    ok &= check (savedXml != nullptr && savedXml->getIntAttribute ("stateSchemaVersion", 0) == 3,
-                 "state carries schema version 3");
+    ok &= check (savedXml != nullptr && savedXml->getIntAttribute ("stateSchemaVersion", 0) == 4,
+                 "state carries schema version 4");
     processor.wavetable.frames[0][0] = -0.42f;
     processor.publishWavetable();
     processor.parameters.getParameter ("cutoff")->setValueNotifyingHost (0.9f);
@@ -450,7 +450,7 @@ int main()
                      "version-1 state migration selects Normal saturation quality");
     }
 
-    // Load the checked-in v1 fixture itself, upgrade it to schema 3, and
+    // Load the checked-in v1 fixture itself, upgrade it to schema 4, and
     // verify that a same-seed render survives the state round trip exactly.
     const auto stateFixture = locateStateFixture();
     juce::MemoryBlock fixtureState;
@@ -485,8 +485,8 @@ int main()
         legacyProcessor->getStateInformation (upgradedState);
         std::unique_ptr<juce::XmlElement> upgradedXml (HybridWavetableAudioProcessor::getXmlFromBinary (upgradedState.getData(),
                                                                                                            (int) upgradedState.getSize()));
-        ok &= check (upgradedXml != nullptr && upgradedXml->getIntAttribute ("stateSchemaVersion", 0) == 3,
-                     "legacy fixture saves as schema version 3");
+        ok &= check (upgradedXml != nullptr && upgradedXml->getIntAttribute ("stateSchemaVersion", 0) == 4,
+                     "legacy fixture saves as schema version 4");
 
         auto restoredProcessor = std::make_unique<HybridWavetableAudioProcessor> (0x51a7e001u);
         restoredProcessor->prepareToPlay (48000.0, 256);
@@ -500,6 +500,29 @@ int main()
         ok &= check (maximumAudioDifference (legacyRender, restoredRender) == 0.0f,
                      "version-1 to version-2 render is sample-identical with the same seed");
     }
+    // Schema 4 added 10 dB of fixed gain after the voices, so older stored output
+    // values move down by the same amount and the session keeps its level.
+    {
+        const auto loadedOutput = [] (int schema, float storedOutput)
+        {
+            HybridWavetableAudioProcessor source (0x51a7e002u);
+            juce::MemoryBlock state;
+            source.getStateInformation (state);
+            std::unique_ptr<juce::XmlElement> xml (HybridWavetableAudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize()));
+            xml->setAttribute ("stateSchemaVersion", schema);
+            for (auto* parameter : xml->getChildWithTagNameIterator ("PARAM"))
+                if (parameter->getStringAttribute ("id") == "output")
+                    parameter->setAttribute ("value", storedOutput);
+            juce::MemoryBlock edited;
+            HybridWavetableAudioProcessor::copyXmlToBinary (*xml, edited);
+            source.setStateInformation (edited.getData(), (int) edited.getSize());
+            return source.parameters.getRawParameterValue ("output")->load();
+        };
+        ok &= check (std::abs (loadedOutput (3, -6.0f) + 16.0f) < 0.001f, "schema 3 output moves down 10 dB");
+        ok &= check (std::abs (loadedOutput (3, -55.0f) + 60.0f) < 0.001f, "schema 3 output migration stays in range");
+        ok &= check (std::abs (loadedOutput (4, -6.0f) + 6.0f) < 0.001f, "schema 4 output loads unchanged");
+    }
+
     juce::MidiBuffer restoredMapping;
     restoredMapping.addEvent (juce::MidiMessage::controllerEvent (1, 74, 32), 0);
     processor.processBlock (buffer, restoredMapping);
@@ -705,6 +728,9 @@ int main()
                         }
                     }
                 }
+            // The default output knob reads the applied gain (-16 stored + 10 dB makeup).
+            ok &= check (uiProcessor.parameters.getParameter ("output")->getCurrentValueAsText().startsWith ("-6.0"),
+                         "output knob readout includes the makeup gain");
             int pageFailures = 0;
             for (int type = 30; type < 60; ++type)
             {

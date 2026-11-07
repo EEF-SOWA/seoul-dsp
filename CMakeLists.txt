@@ -171,6 +171,7 @@ if (BUILD_TESTING)
   # to provide that header; the library itself is never linked against it.
   juce_add_console_app(AudioQualityFixturesHeader PRODUCT_NAME "Fixture Header")
   juce_generate_juce_header(AudioQualityFixturesHeader)
+  add_dependencies(AudioQualityFixtures AudioQualityFixturesHeader)
   target_sources(AudioQualityFixturesHeader PRIVATE Tests/AudioQuality/FixtureHeaderStub.cpp)
   target_link_libraries(AudioQualityFixturesHeader PRIVATE
     juce::juce_audio_basics juce::juce_audio_processors juce::juce_audio_utils

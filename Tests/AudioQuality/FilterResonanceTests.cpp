@@ -177,7 +177,7 @@ juce::AudioBuffer<float> renderTone (float resonance, int slope, int type,
         set ("delayMix", 0.0f);
         set ("reverbMix", 0.0f);
         set ("masterWidth", 1.0f);
-        set ("output", 0.0f);
+        set ("output", -10.0f);
     });
 }
 

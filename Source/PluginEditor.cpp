@@ -693,12 +693,12 @@ HybridWavetableAudioProcessorEditor::HybridWavetableAudioProcessorEditor (Hybrid
     midiLearnButton.setTooltip ("Listen for the next MIDI CC");
     midiLearnButton.onClick = [this] { processor.beginMidiLearn (midiLearnParameter.getSelectedItemIndex()); };
 
-    factoryPresetLabel.setText ("FACTORY // RANDOM BANK", juce::dontSendNotification);
+    factoryPresetLabel.setText ("FACTORY // PRESETS", juce::dontSendNotification);
     factoryPresetLabel.setFont (tokenFont (seoului::design::type::caption));
     addAndMakeVisible (factoryPresetLabel);
     factoryPresetMenu.addItemList (processor.getFactoryPresetNames(), 1);
-    factoryPresetMenu.setTextWhenNothingSelected ("SELECT FACTORY PRESET");
-    factoryPresetMenu.setTooltip ("Apply one of the 11 built-in presets");
+    factoryPresetMenu.setTextWhenNothingSelected ("SELECT PRESET");
+    factoryPresetMenu.setTooltip ("Apply one of the built-in presets");
     factoryPresetMenu.onChange = [this] { processor.applyFactoryPreset (factoryPresetMenu.getSelectedItemIndex()); };
     addAndMakeVisible (factoryPresetMenu);
     presetPrevButton.setTooltip ("Previous factory preset");

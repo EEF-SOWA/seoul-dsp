@@ -2,6 +2,7 @@
 #include "TestHarness.h"
 
 #include <cmath>
+#include <limits>
 
 namespace
 {
@@ -115,6 +116,36 @@ int main()
         ceilingSafety.clearClipFlag();
         test.expect (! ceilingSafety.clipActive(),
                      "clearClipFlag resets the clip indicator");
+    }
+
+    // A non-finite sample must not reach the host, and must not latch in the
+    // DC blocker's history and silence every later block.
+    {
+        OutputSafety finiteSafety;
+        finiteSafety.prepare (sampleRate);
+        juce::AudioBuffer<float> bad (2, 64);
+        bad.clear();
+        bad.setSample (0, 10, std::numeric_limits<float>::quiet_NaN());
+        bad.setSample (1, 20, std::numeric_limits<float>::infinity());
+        bad.setSample (1, 30, -std::numeric_limits<float>::infinity());
+        finiteSafety.process (bad);
+        bool allFinite = true;
+        for (int channel = 0; channel < 2; ++channel)
+            for (int sample = 0; sample < bad.getNumSamples(); ++sample)
+                allFinite = allFinite && std::isfinite (bad.getSample (channel, sample));
+        test.expect (allFinite, "non-finite input never reaches the output");
+        test.expect (std::isfinite (finiteSafety.peakLevel()), "non-finite input leaves the peak meter finite");
+
+        juce::AudioBuffer<float> after (2, 64);
+        for (int channel = 0; channel < 2; ++channel)
+            for (int sample = 0; sample < after.getNumSamples(); ++sample)
+                after.setSample (channel, sample, 0.25f);
+        finiteSafety.process (after);
+        // Sample 0: the blocker passes a step whole, then decays it toward zero.
+        const auto recovered = after.getSample (0, 0);
+        test.expect (std::abs (recovered - 0.25f) < 0.01f,
+                     juce::String ("audio recovers in the next block after non-finite input, got ")
+                         + juce::String (recovered));
     }
     return test.result();
 }
