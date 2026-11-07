@@ -413,6 +413,39 @@ int main()
         }
     }
 
+    // A pitch sweep up and back down through every mip transition. The oscillator
+    // caches its mip selection, and a cached crossfade used to survive every lower
+    // increment of its level, so a falling pitch kept a stale, duller mix. A fresh
+    // oscillator per sample has no cache and is the reference. It uses its own
+    // default bank: the shared table above has been edited by earlier checks, and
+    // a stale mix is only audible while the mip levels actually differ.
+    {
+        const auto bank = std::make_unique<WavetableData>(); // 1.5 MB: too big for another stack slot in a Debug build
+        constexpr double sampleRate = 48000.0;
+        constexpr int half = 48000;
+        WavetableOscillator cached;
+        cached.prepare (sampleRate);
+        cached.setPosition (0.35f);
+        float phase = 0.0f;
+        float worstDifference = 0.0f;
+        for (int i = 0; i < 2 * half; ++i)
+        {
+            const int step = i < half ? i : 2 * half - 1 - i;
+            const auto hz = (float) (20.0 * std::pow (1000.0, (double) step / (half - 1)));
+            WavetableOscillator uncached;
+            uncached.prepare (sampleRate);
+            uncached.setPosition (0.35f);
+            uncached.setPhase (phase);
+            uncached.setFrequency (hz);
+            const auto reference = uncached.process (*bank);
+            phase = uncached.getPhase();
+            cached.setFrequency (hz);
+            worstDifference = juce::jmax (worstDifference, std::abs (cached.process (*bank) - reference));
+        }
+        std::cout << "  pitch sweep cached vs uncached, worst difference " << worstDifference << "\n";
+        ok &= expect (worstDifference < 1.0e-6f, "a falling pitch tracks the mip crossfade like an uncached oscillator");
+    }
+
     std::cout << (ok ? "Wavetable DSP tests passed\n" : "Wavetable DSP tests failed\n");
     return ok ? 0 : 1;
 }

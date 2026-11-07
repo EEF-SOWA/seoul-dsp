@@ -288,8 +288,9 @@ void WavetableOscillator::selectForFrames (const WavetableData& table, int a, in
     // A mip selection is valid while the increment stays inside
     // (0.5/cap[d-1], 0.5/(cap[d]*2^0.35)]: the lower bound is where the level
     // would step down, the upper bound is where the 0.35-octave transition
-    // mix would leave zero. In-band selections pin the interval to a point so
-    // they still track pitch continuously.
+    // mix would leave zero. Inside that transition the mix changes with every
+    // increment, so a selection with a non-zero mix is never reused (max = -1);
+    // pinning only the upper bound let a falling pitch keep a stale, duller mix.
     // The table identity is part of the key: a live edit publishes into a new
     // slot, and a held note must follow it instead of the cached rows.
     if (&table == cachedTable && a == cachedFrameA && b == cachedFrameB
@@ -305,7 +306,7 @@ void WavetableOscillator::selectForFrames (const WavetableData& table, int a, in
     const float cap = (float) WavetableData::mipHarmonicCaps[(size_t) d];
     mipIncMin = d > 0 ? 0.5f / (float) WavetableData::mipHarmonicCaps[(size_t) (d - 1)]
                     : -1.0f;
-    mipIncMax = mip.saferMix > 0.0f ? increment
+    mipIncMax = mip.saferMix > 0.0f ? -1.0f
                 : d == WavetableData::numMipLevels - 1 ? 0.5f
                   : 0.5f / (cap * 1.2745606450172119f); // 2^0.35
     detailedAData = table.tableForFrameAndLevel (a, mip.detailedLevel).data();
