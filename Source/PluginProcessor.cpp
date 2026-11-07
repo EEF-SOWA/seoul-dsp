@@ -415,9 +415,8 @@ HybridWavetableAudioProcessor::HybridWavetableAudioProcessor (std::uint32_t dete
         seed = (std::uint32_t) juce::Random::getSystemRandom().nextInt();
     if (seed == 0u)
         seed = 1u;
-    wavetableBuffers = std::make_unique<std::array<WavetableData, wavetableBufferCount>>();
-    for (auto& table : *wavetableBuffers)
-        table = wavetable;
+    // Copy-construct each slot: default construction would synthesize the bank again per slot.
+    wavetableBuffers.reset (new std::array<WavetableData, wavetableBufferCount> { wavetable, wavetable, wavetable });
     for (auto& reader : wavetableReaders)
         reader.store (0, std::memory_order_relaxed);
     audioWavetable.store (&(*wavetableBuffers)[0], std::memory_order_release);
@@ -929,14 +928,13 @@ void HybridWavetableAudioProcessor::setStateInformation (const void* data, int s
             const int tableSize = input.readInt();
             if (version == wavetableStateVersion && numTables == WavetableData::numTables && tableSize == WavetableData::tableSize)
             {
-                auto restored = std::make_unique<WavetableData>();
+                auto restored = std::make_unique<WavetableData> (wavetable);
                 for (auto& frame : restored->frames)
                     for (auto& sample : frame)
                         sample = input.readFloat();
-                // The frames above were overwritten after WavetableData's
-                // constructor already built mips for the default sine
-                // table, so the restored table needs its own mip rebuild
-                // before it is published to the audio thread.
+                // The frames above were overwritten after the copy took the
+                // current table's mips, so the restored table needs its own
+                // mip rebuild before it is published to the audio thread.
                 restored->regenerateMips();
                 wavetable = *restored;
                 publishWavetable();
