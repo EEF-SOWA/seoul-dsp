@@ -31,7 +31,7 @@ AudioQualityFixture audioFromVar (const juce::var& value)
         fixture.tailSeconds = tail;
         fixture.blockSize = (int) getProperty (object, "blockSize", 128);
         fixture.channels = (int) getProperty (object, "channels", 2);
-        fixture.randomSeed = (std::uint32_t) (int64_t) getProperty (object, "seed", 0x53454f55);
+        fixture.randomSeed = (std::uint32_t) (juce::int64) getProperty (object, "seed", 0x53454f55);
         if (auto* midi = getProperty (object, "midi").getArray())
             for (const auto& event : *midi)
                 if (auto* eventObject = event.getDynamicObject())

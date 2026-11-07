@@ -26,7 +26,7 @@ juce::var makeQualityReport (const QualityReportData& data)
     root->setProperty ("sampleRate", data.sampleRate);
     root->setProperty ("blockSize", data.blockSize);
     root->setProperty ("channels", data.channels);
-    root->setProperty ("seed", (int64_t) data.seed);
+    root->setProperty ("seed", (juce::int64) data.seed);
     root->setProperty ("parameterStateHash", data.parameterStateHash);
     root->setProperty ("appliedState", data.appliedState);
     root->setProperty ("durationSeconds", data.durationSeconds);
