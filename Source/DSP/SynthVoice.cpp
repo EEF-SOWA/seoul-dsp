@@ -5,6 +5,14 @@
 
 namespace
 {
+// FastMathApproximations::sin holds only on [-pi, pi]; fed 0..2pi it was up to 0.105 off and
+// stepped at every cycle wrap (~1.3 semitones at full pitch depth), so fold the phase first.
+float fastSinOfPhase (float phase) noexcept
+{
+    return juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi
+                                                   * (phase < 0.5f ? phase : phase - 1.0f));
+}
+
 // Phase-addressed modulation shapes, all zero-start and bounded to [-1, 1].
 // S&H (4) ignores the phase; its held value is passed by the caller.
 float lfoShapeValue (int shape, float phase, float sampleHold) noexcept
@@ -25,7 +33,7 @@ float lfoShapeValue (int shape, float phase, float sampleHold) noexcept
         case 4: // Sample & hold
             return sampleHold;
         default:
-            return juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * phase);
+            return fastSinOfPhase (phase);
     }
 }
 }
@@ -388,7 +396,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         driftPhase += driftIncrement;
         driftPhase -= std::floor (driftPhase);
         float driftMod = driftDepthValue > 0.0f
-                             ? juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * driftPhase) * driftDepthValue * 0.02f
+                             ? fastSinOfPhase (driftPhase) * driftDepthValue * 0.02f
                              : 0.0f;  // ±2%
         if (analogAmount > 0.0f)
         {
@@ -399,8 +407,8 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
             driftPhaseB -= std::floor (driftPhaseB);
             driftPhaseC -= std::floor (driftPhaseC);
             driftMod = 0.5f * (driftMod
-                               + juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * driftPhaseB) * driftDepthValue * 0.02f
-                               + juce::dsp::FastMathApproximations::sin (juce::MathConstants<float>::twoPi * driftPhaseC) * driftDepthValue * 0.02f);
+                               + fastSinOfPhase (driftPhaseB) * driftDepthValue * 0.02f
+                               + fastSinOfPhase (driftPhaseC) * driftDepthValue * 0.02f);
         }
         
         // Advance smoothed parameter values
