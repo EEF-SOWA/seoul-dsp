@@ -86,14 +86,16 @@ namespace
             // Cutoff 20 kHz with Q 0.707 means the filter is transparent at
             // this pitch: what the gate measures is the oscillator, not a
             // filter corner. Saturation 0 and drive 0 keep the harmonic series
-            // untouched for the same reason. Output -18 dBFS is the level of a
-            // clean single saw that leaves room for chords without clipping.
+            // untouched for the same reason. Output +4.0 dB compensates for the
+            // remaining single-oscillator voice headroom (-15.6 dB) so one held
+            // C4 lands at -18 +/- 1 LUFS with a single-note peak around -7.1 dBFS
+            // (OutputSafety's soft knee protects dense chords from clipping).
             { /*osc1Pos*/ 0.6667f, /*osc2Pos*/ 0.0f, /*osc3Pos*/ 0.0f,
               /*osc1Level*/ 1.0f, /*osc2Level*/ 0.0f, /*osc3Level*/ 0.0f,
               /*osc1Tune*/ 0.0f, /*osc2Tune*/ 0.0f, /*osc3Tune*/ 0.0f,
               /*filterType*/ 0, /*filterSlope*/ 3,
               /*cutoff*/ 20000.0f, /*resonance*/ knobForQ (0.707f), /*filterDrive*/ 0.0f,
-              /*saturation*/ 0.0f, /*output*/ -18.0f,
+              /*saturation*/ 0.0f, /*output*/ 4.0f,
               /*ampAttack*/ 0.005f, /*ampDecay*/ 0.0f, /*ampSustain*/ 1.0f, /*ampRelease*/ 0.05f,
               /*filterAttack*/ 0.005f, /*filterDecay*/ 0.0f, /*filterSustain*/ 1.0f, /*filterRelease*/ 0.05f },
 
@@ -423,6 +425,8 @@ HybridWavetableAudioProcessor::HybridWavetableAudioProcessor (std::uint32_t dete
     audioWavetable.store (&(*wavetableBuffers)[0], std::memory_order_release);
     for (auto& mapping : midiCCAssignments)
         mapping.store (-1, std::memory_order_relaxed);
+    cc1Learned.store (false, std::memory_order_release);
+    synth.setCc1LearnedSource (&cc1Learned);
     // A generous pool keeps allocation off the real-time thread while allowing
     // dense chords; JUCE's voice stealing remains CPU-safe under load.
     for (int i = 0; i < 128; ++i)
@@ -440,9 +444,12 @@ DelayMixGains HybridWavetableAudioProcessor::calculateDelayMixGains (float mix) 
 void HybridWavetableAudioProcessor::prepareToPlay (double sr, int block)
 {
     currentSampleRate = sr; synth.setCurrentPlaybackSampleRate (sr);
+    synth.setCc1LearnedSource (&cc1Learned);
+    synth.resetModulators();
     for (int i = 0; i < synth.getNumVoices(); ++i)
         if (auto* v = dynamic_cast<SynthVoice*> (synth.getVoice (i)))
-            v->prepare (sr, block, &audioWavetable, &glideFromHz);
+            v->prepare (sr, block, &audioWavetable, &glideFromHz,
+                        synth.modWheelSources(), synth.channelPressureSources());
     if (auto* firstVoice = dynamic_cast<SynthVoice*> (synth.getVoice (0)))
         setLatencySamples (firstVoice->getSaturationLatencySamples());
     juce::dsp::ProcessSpec spec { sr, (juce::uint32) juce::jmax (1, block), 2 };
@@ -492,6 +499,7 @@ void HybridWavetableAudioProcessor::reset()
     arpRandom = eon::Rng (0x53454f55u);
     heldNotesForGlide = 0;
     glideFromHz.store (0.0f, std::memory_order_relaxed);
+    synth.resetModulators();
     effectSmoothersNeedInitialisation = true;
     voiceSmoothersNeedResync = true;
 }
@@ -535,6 +543,14 @@ void HybridWavetableAudioProcessor::processBlock (juce::AudioBuffer<float>& b, j
         if (target >= 0 && target < (int) midiLearnIDs.size())
         {
             midiCCAssignments[(size_t) cc].store (target, std::memory_order_release);
+            if (cc == 1)
+            {
+                cc1Learned.store (true, std::memory_order_release);
+                synth.clearModWheel();
+                for (int i = 0; i < synth.getNumVoices(); ++i)
+                    if (auto* voice = dynamic_cast<SynthVoice*> (synth.getVoice (i)))
+                        voice->resetModWheel();
+            }
             continue;
         }
 
@@ -732,13 +748,21 @@ void HybridWavetableAudioProcessor::processArpeggiator (juce::MidiBuffer& midi, 
     arpeggiatedMidi.clear();
     for (const auto metadata : midi)
     {
-        const auto message = metadata.getMessage();
+        auto message = metadata.getMessage();
         if (message.isNoteOn())
             heldNoteVelocity[(size_t) message.getNoteNumber()] = message.getFloatVelocity();
         else if (message.isNoteOff())
             heldNoteVelocity[(size_t) message.getNoteNumber()] = 0.0f;
         else
+        {
+            // Arp emits notes on channel 1; remap expression messages to
+            // channel 1 so CC1, CC121, and channel pressure reach arp voices.
+            if (message.isChannelPressure()
+                || (message.isController()
+                    && (message.getControllerNumber() == 1 || message.getControllerNumber() == 121)))
+                message.setChannel (1);
             arpeggiatedMidi.addEvent (message, metadata.samplePosition);
+        }
     }
 
     std::array<int, 128> notes {};
@@ -949,6 +973,10 @@ void HybridWavetableAudioProcessor::setStateInformation (const void* data, int s
     if (const auto* midiElement = xml->getChildByName ("MIDILEARN"))
         for (int cc = 0; cc < (int) midiCCAssignments.size(); ++cc)
             midiCCAssignments[(size_t) cc].store (midiElement->getIntAttribute ("cc" + juce::String (cc), -1), std::memory_order_release);
+    const bool isCc1Mapped = midiCCAssignments[1].load (std::memory_order_acquire) >= 0;
+    cc1Learned.store (isCc1Mapped, std::memory_order_release);
+    if (isCc1Mapped)
+        synth.clearModWheel();
 }
 void HybridWavetableAudioProcessor::loadAudioFile (const juce::File& file)
 {

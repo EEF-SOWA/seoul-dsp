@@ -5,7 +5,7 @@
 > [`a2-progress.md`](a2-progress.md)를 따른다.
 
 검증일: 2026-09-03
-작업 디렉터리: `/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Wavetable`
+작업 디렉터리: repository root (`Wavetable`)
 
 ## 결론
 

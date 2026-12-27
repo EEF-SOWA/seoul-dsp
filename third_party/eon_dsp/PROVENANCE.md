@@ -12,7 +12,7 @@ to an exact, inspectable revision.
 | Revision subject | `test: harden eon dsp core contracts` |
 | Revision date | 2026-09-20 03:29:27 +0900 |
 | Copied | 2026-09-22 |
-| Copied scope | `Dsp/` only (11 headers), plus this file and `REVISION` |
+| Copied scope | `Dsp/` only (11 headers), plus this file and `REVISION` (`LICENSE` added locally) |
 | Copy verification | `diff -rq` against the source `Dsp/` reports byte-identical |
 
 ## What was deliberately not copied
@@ -38,11 +38,9 @@ test without JUCE.
 
 ## License status
 
-The source repository contains **no LICENSE file**. The commits are authored by
-the same account that owns this product (`Dolceandgabanna03aw`), so this is
-treated as first-party code. This is recorded, not resolved: an explicit
-first-party license must be added to the source repository before any
-distribution that includes these headers.
+The upstream local checkout contained no `LICENSE` file;
+`third_party/eon_dsp/LICENSE` (MIT License, `Copyright (c) 2026 EON Audio`) was
+added locally with owner approval rather than copied from the upstream commit.
 
 ## Vendored header hashes (SHA-256, as copied)
 

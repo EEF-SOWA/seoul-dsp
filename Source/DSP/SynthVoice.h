@@ -5,6 +5,7 @@
 #include "SaturationStage.h"
 #include "SlopeFilter.h"
 #include "UnisonBank.h"
+#include <array>
 #include <cstdint>
 #include <unordered_map>
 #include <string_view>
@@ -54,9 +55,14 @@ public:
     void startNote (int midiNoteNumber, float velocity, juce::SynthesiserSound*, int) override;
     void stopNote (float, bool allowTailOff) override;
     void pitchWheelMoved (int wheelValue) override;
-    void controllerMoved (int, int) override {}
+    void controllerMoved (int controllerNumber, int newControllerValue) override;
+    void aftertouchChanged (int newAftertouchValue) override;
+    void channelPressureChanged (int newChannelPressureValue) override;
     void prepare (double sampleRate, int blockSize, const std::atomic<const WavetableData*>* wavetable,
-                  const std::atomic<float>* glideFromHz = nullptr);
+                  const std::atomic<float>* glideFromHz = nullptr,
+                  const std::array<std::atomic<float>, 16>* modWheelSources = nullptr,
+                  const std::array<std::atomic<float>, 16>* channelPressureSources = nullptr);
+    void resetModWheel() noexcept { smoothedModWheel.setTargetValue (0.0f); }
     void renderNextBlock (juce::AudioBuffer<float>&, int startSample, int numSamples) override;
     int getSaturationLatencySamples() const noexcept { return saturationStage.getLatencySamples(); }
     // Snaps every smoother to the live parameter value on the next block. Called
@@ -85,6 +91,14 @@ private:
     // adds it to the LFO/drift pitch sum. Smoothed over ~5 ms so a stepped
     // wheel stream does not zipper the pitch.
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedPitchBend;
+    // Mod wheel (CC1) and aftertouch (channel pressure / poly aftertouch),
+    // smoothed over 15 ms so stepped MIDI streams modulate cleanly without clicks.
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedModWheel;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedAftertouch;
+    const std::array<std::atomic<float>, 16>* modWheelState = nullptr;
+    const std::array<std::atomic<float>, 16>* channelPressureState = nullptr;
+    float polyAftertouchValue = 0.0f;
+    float channelPressureHeld = 0.0f;
     // Four real slopes over the eon TPT primitives. Replaced the JUCE SVF pair,
     // whose two-stage cascade was the only way to change the slope and whose
     // resonance parameter was a Q of at most 1.0 (see SlopeFilter.h).

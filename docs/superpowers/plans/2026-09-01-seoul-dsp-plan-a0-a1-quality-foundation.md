@@ -12,7 +12,7 @@
 
 ## Execution rules
 
-- Work from `/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/Wavetable`.
+- Work from the repository root (`Wavetable`).
 - This directory is not currently a Git repository. Task 1 establishes the baseline required by the commit steps below. If repository initialization is declined, execute every code/test step but record commit hashes as `unavailable: no repository`.
 - Never update a Golden merely to make a failing change pass. First store the before/after metrics and listening decision.
 - Build success, CTest, plugin validation, host load, UI rendering, and listening are separate evidence classes.

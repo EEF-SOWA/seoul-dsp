@@ -13,6 +13,71 @@ struct DelayMixGains
     float wet = 0.0f;
 };
 
+class SeoulSynthesiser : public juce::Synthesiser
+{
+public:
+    SeoulSynthesiser() { resetModulators(); }
+
+    void setCc1LearnedSource (const std::atomic<bool>* source) noexcept { cc1Learned = source; }
+
+    void resetModulators() noexcept
+    {
+        clearModWheel();
+        for (auto& value : channelPressureValues)
+            value.store (0.0f, std::memory_order_relaxed);
+    }
+
+    void clearModWheel() noexcept
+    {
+        for (auto& value : modWheelValues)
+            value.store (0.0f, std::memory_order_relaxed);
+    }
+
+    const std::array<std::atomic<float>, 16>* modWheelSources() const noexcept { return &modWheelValues; }
+    const std::array<std::atomic<float>, 16>* channelPressureSources() const noexcept { return &channelPressureValues; }
+
+    void handleController (int midiChannel, int controllerNumber, int controllerValue) override
+    {
+        if (controllerNumber == 1)
+        {
+            if (cc1Learned != nullptr && cc1Learned->load (std::memory_order_acquire))
+                return;
+            const int channelIndex = juce::jlimit (0, 15, midiChannel - 1);
+            modWheelValues[(size_t) channelIndex].store (
+                juce::jlimit (0, 127, controllerValue) / 127.0f,
+                std::memory_order_relaxed);
+        }
+        else if (controllerNumber == 121) // Reset All Controllers
+        {
+            if (midiChannel <= 0)
+            {
+                resetModulators();
+            }
+            else
+            {
+                const int channelIndex = juce::jlimit (0, 15, midiChannel - 1);
+                modWheelValues[(size_t) channelIndex].store (0.0f, std::memory_order_relaxed);
+                channelPressureValues[(size_t) channelIndex].store (0.0f, std::memory_order_relaxed);
+            }
+        }
+        juce::Synthesiser::handleController (midiChannel, controllerNumber, controllerValue);
+    }
+
+    void handleChannelPressure (int midiChannel, int channelPressure) override
+    {
+        const int channelIndex = juce::jlimit (0, 15, midiChannel - 1);
+        channelPressureValues[(size_t) channelIndex].store (
+            juce::jlimit (0, 127, channelPressure) / 127.0f,
+            std::memory_order_relaxed);
+        juce::Synthesiser::handleChannelPressure (midiChannel, channelPressure);
+    }
+
+private:
+    std::array<std::atomic<float>, 16> modWheelValues;
+    std::array<std::atomic<float>, 16> channelPressureValues;
+    const std::atomic<bool>* cc1Learned = nullptr;
+};
+
 class HybridWavetableAudioProcessor : public juce::AudioProcessor
 {
 public:
@@ -66,7 +131,7 @@ private:
     void processArpeggiator (juce::MidiBuffer& midi, int numSamples) noexcept;
     void processEffects (juce::AudioBuffer<float>& buffer) noexcept;
 
-    juce::Synthesiser synth;
+    SeoulSynthesiser synth;
     // Mip-mapped tables are large; keep the publication pool off the stack so
     // console tests and hosts with small thread stacks remain safe.
     std::unique_ptr<std::array<WavetableData, wavetableBufferCount>> wavetableBuffers;
@@ -100,6 +165,7 @@ private:
     juce::MidiBuffer arpeggiatedMidi;
     std::array<std::atomic<int>, 128> midiCCAssignments;
     std::atomic<int> midiLearnTarget { -1 };
+    std::atomic<bool> cc1Learned { false };
     // Legato glide state: the MIDI scan writes it before the synth runs and a
     // starting voice reads it once in startNote.
     std::atomic<float> glideFromHz { 0.0f };

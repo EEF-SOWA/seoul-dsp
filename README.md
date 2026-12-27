@@ -2,13 +2,11 @@
 
 **English** | [한국어](README.ko.md)
 
-SEOUL DSP is a three-oscillator hybrid wavetable synthesizer for macOS, built
-with JUCE. The repository and CMake target use the working name
+SEOUL DSP (`seoul-dsp`) is a three-oscillator hybrid wavetable synthesizer for
+macOS, built with JUCE. The CMake target uses the internal name
 `HybridWavetable`.
 
-This is a prototype. There is no installer or signed release.
-
-![SEOUL DSP editor](docs/wavetable-ui.png)
+![SEOUL DSP editor](docs/seoul-dsp-ui.png)
 
 ## Formats and requirements
 
@@ -26,12 +24,16 @@ release platform.
   band-limited mip levels to reduce aliasing
 - Up to 8 unison voices per oscillator, and a 128-voice synth pool
 - Low-pass, high-pass, and band-pass filter with 6, 12, 18, and 24 dB/oct slopes
-  and drive
-- Amp and filter ADSR, two LFOs with five shapes, drift, random phase, and legato
-  glide
-- Delay, reverb, stereo width, and arpeggiator
+  and nonlinear drive
+- Amp and filter ADSR, two LFOs with five shapes, drift, random phase, legato
+  glide, and analog per-voice variation
+- Expressive MIDI control: pitch bend (±2 semitones), Mod Wheel (CC1: smooth
+  filter cutoff expression and LFO1 vibrato), and Aftertouch (Channel Pressure
+  and Polyphonic Aftertouch: smooth filter cutoff and wavetable expression)
+- Delay, FDN reverb, elliptical mono-bass stereo width, and arpeggiator
 - Wavetable drawing, harmonic editing, and audio-file import
-- MIDI CC learn, 12 factory presets, preset files, and A/B compare
+- MIDI CC learn, 12 curated factory presets (`01 // INIT` calibrated to
+  -18 ±1 LUFS), preset files, and A/B compare
 - 90 editor looks that change the presentation only, not the sound
 
 ## Controls
@@ -51,7 +53,8 @@ release platform.
 
 Tune and unison snap to whole numbers. Hold Shift while dragging for fine
 adjustment. Values use the same text in the editor and in host automation. Pitch
-bend is fixed at ±2 semitones.
+bend is fixed at ±2 semitones; Mod Wheel (CC1) and Aftertouch (Channel Pressure
+and Polyphonic Aftertouch) are smoothed continuously with zero modulation at 0.
 
 ## Build and test
 
@@ -68,13 +71,14 @@ Format checks, after a build has installed the bundles:
 
 ```sh
 pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/VST3/SEOUL DSP.vst3"
+pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/Components/SEOUL DSP.component"
 auval -v aumu Hwbl Eona
 ```
 
 Regenerate the screenshot from the real editor:
 
 ```sh
-./build/SeoulDSP_UISnapshot docs/wavetable-ui.png 1120 760
+./build/SeoulDSP_UISnapshot docs/seoul-dsp-ui.png 1120 760
 ```
 
 The audio-quality runner and its golden-file rules are described in
@@ -82,18 +86,19 @@ The audio-quality runner and its golden-file rules are described in
 
 ## Validation
 
-Checked on macOS 15, on the source state of 2026-12-27:
+Checked on macOS 15.8.3, on the source state of 2026-12-27:
 
 | Check | Result |
 | --- | --- |
-| Clean Release build (Ninja, Universal 2) | Pass |
-| `ctest` | **Fail**, 18 of 19 pass. `InitPatch` fails: the INIT preset measures -45.9 LUFS against a target of -18 ±1 |
-| pluginval 1.0.4, strictness 10, VST3 | Pass |
-| `auval` | Not run on this revision |
+| Clean Release build (Ninja, Universal 2 `arm64` + `x86_64`) | Pass |
+| `ctest` | **Pass**, 19 of 19 pass (`InitPatch`: -17.9 LUFS, peak -7.1 dBFS; `FactoryPreset`: all 12 presets pass; `ProcessorQuality`: includes CC1 Mod Wheel, Channel Pressure, and Polyphonic Aftertouch) |
+| pluginval 1.0.4, strictness 10, VST3 | Pass (exit 0) |
+| pluginval 1.0.4, strictness 10, AU | Pass (exit 0) |
+| `auval -v aumu Hwbl Eona` | Pass (`AU VALIDATION SUCCEEDED`, exit 0) |
+| `CpuBench` (Release, Normal, 24 dB/oct) | `solo-unison8`: 53.07 ms (37.7x realtime); `dense16-unison8`: 700.76 ms (2.85x realtime) |
 | DAW session and listening | Not tested on this revision |
 
-Older `auval` and host records are in `docs/quality/`. They describe earlier
-binaries.
+Older host records are in `docs/quality/`. They describe earlier binaries.
 
 ## Known limitations
 
@@ -112,16 +117,20 @@ binaries.
 - `Source/`: plug-in, editor, and DSP
 - `Tests/`: CTest suites
 - `Tools/`: UI snapshot, CPU benchmark, and design guide generator
-- `third_party/eon_dsp/`: vendored DSP headers. See
-  [PROVENANCE.md](third_party/eon_dsp/PROVENANCE.md)
+- `third_party/eon_dsp/`: vendored DSP headers (MIT License). See
+  [PROVENANCE.md](third_party/eon_dsp/PROVENANCE.md) and
+  [LICENSE](third_party/eon_dsp/LICENSE)
 
 ## License
 
-This repository has **no `LICENSE` file yet**, so no permission to use, copy, or
-redistribute the code is granted. The vendored `third_party/eon_dsp` headers also
-have no license file. `PROVENANCE.md` records that one must be added before
-distribution.
+SEOUL DSP is licensed under the **GNU Affero General Public License v3.0
+(AGPL-3.0)**; see [LICENSE](LICENSE).
 
-JUCE 8 is dual-licensed under AGPLv3 and the commercial JUCE license, so a
-distributed build must follow one of them. `melatonin_inspector` is downloaded at
-configure time and linked in Debug builds only.
+The vendored `third_party/eon_dsp` headers are licensed under the **MIT
+License** (`Copyright (c) 2026 EON Audio`); see
+[third_party/eon_dsp/LICENSE](third_party/eon_dsp/LICENSE).
+
+JUCE 8 is dual-licensed under AGPLv3 and the commercial JUCE license, so
+distribution under AGPL-3.0 satisfies JUCE 8's open-source terms.
+`melatonin_inspector` is downloaded at configure time and linked in Debug builds
+only.

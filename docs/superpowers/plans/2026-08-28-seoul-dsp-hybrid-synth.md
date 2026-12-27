@@ -49,7 +49,7 @@
 
 ### Task 6: Verification and reusable skill
 
-**Files:** `docs/superpowers/specs/2026-08-28-seoul-dsp-ux-design.md`, `/Users/sungha/.codex/skills/eonsa-synth-ux/SKILL.md`, optional `agents/openai.yaml`
+**Files:** `docs/superpowers/specs/2026-08-28-seoul-dsp-ux-design.md`, `~/.codex/skills/eonsa-synth-ux/SKILL.md`, optional `agents/openai.yaml`
 
 - [ ] Record the approved UX specification and implementation decisions.
 - [ ] Create a reusable `eonsa-synth-ux` skill using RED/GREEN/REFACTOR pressure scenarios, then run `quick_validate.py`.

@@ -1254,5 +1254,197 @@ int main()
                      "two note-ons in one block do not borrow a glide");
     }
 
+    // Mod wheel (CC1) and aftertouch (channel pressure + polyphonic aftertouch):
+    // bit-identical at 0, smoothly modulate cutoff/expression when > 0 without
+    // clicks, NaN, or Inf.
+    {
+        const auto renderExpression = [] (std::vector<audioquality::MidiEventSpec> extraEvents)
+        {
+            audioquality::AudioQualityFixture fixture;
+            fixture.id = "expression-mod";
+            fixture.durationSeconds = 0.8;
+            fixture.tailSeconds = 0.0;
+            fixture.randomSeed = 0x4d4f4457u;
+            fixture.midi.push_back ({ juce::MidiMessage::noteOn (1, 60, 0.85f), 0 });
+            for (const auto& ev : extraEvents)
+                fixture.midi.push_back (ev);
+            return audioquality::OfflineRenderer::render (fixture, [] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("osc1Pos", 0.5f);
+                set ("osc1Unison", 1.0f);
+                set ("filterType", 0.0f);
+                set ("filterSlope", 3.0f);
+                set ("cutoff", 800.0f);
+                set ("resonance", 0.25f);
+                set ("filterDrive", 0.0f);
+                set ("filterEnvAmount", 0.0f);
+                set ("saturation", 0.0f);
+                set ("lfo1Rate", 5.0f);
+                set ("lfo1Depth", 0.0f);
+                set ("lfo2Depth", 0.0f);
+                set ("driftDepth", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.001f);
+                set ("ampSustain", 1.0f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", 0.0f);
+                set ("masterWidth", 1.0f);
+                set ("output", 0.0f);
+            });
+        };
+
+        const int stepSample = (int) (0.3 * 48000.0);
+        const auto baseline = renderExpression ({});
+        const auto modZero = renderExpression ({ { juce::MidiMessage::controllerEvent (1, 1, 0), stepSample } });
+        const auto modFull = renderExpression ({ { juce::MidiMessage::controllerEvent (1, 1, 127), stepSample } });
+        const auto pressureZero = renderExpression ({ { juce::MidiMessage::channelPressureChange (1, 0), stepSample } });
+        const auto pressureFull = renderExpression ({ { juce::MidiMessage::channelPressureChange (1, 127), stepSample } });
+        const auto polyZero = renderExpression ({ { juce::MidiMessage::aftertouchChange (1, 60, 0), stepSample } });
+        const auto polyFull = renderExpression ({ { juce::MidiMessage::aftertouchChange (1, 60, 127), stepSample } });
+
+        test.expect (maximumDifference (baseline, modZero) == 0.0f,
+                     "CC1 mod wheel at 0 is bit-identical to no CC1");
+        test.expect (maximumDifference (baseline, pressureZero) == 0.0f,
+                     "channel pressure at 0 is bit-identical to no pressure");
+        test.expect (maximumDifference (baseline, polyZero) == 0.0f,
+                     "polyphonic aftertouch at 0 is bit-identical to no aftertouch");
+
+        const float modDiff = maximumDifference (baseline, modFull);
+        const float pressureDiff = maximumDifference (baseline, pressureFull);
+        const float polyDiff = maximumDifference (baseline, polyFull);
+        std::printf ("  expression diffs: CC1 %.4f | channel pressure %.4f | poly aftertouch %.4f\n",
+                     modDiff, pressureDiff, polyDiff);
+        test.expect (modDiff > 0.01f, "CC1 mod wheel > 0 changes rendered output");
+        test.expect (pressureDiff > 0.01f, "channel pressure > 0 changes rendered output");
+        test.expect (polyDiff > 0.01f, "polyphonic aftertouch > 0 changes rendered output");
+
+        const auto checkSmoothFinite = [&] (const juce::AudioBuffer<float>& buf, const char* label)
+        {
+            const auto metrics = audioquality::measureAudio (buf, 48000.0);
+            test.expect (metrics.finite, juce::String (label) + " renders finite audio");
+            const auto baseJump = largestJump (baseline, stepSample - 256, stepSample + 2048);
+            const auto modJump = largestJump (buf, stepSample - 256, stepSample + 2048);
+            test.expect (modJump.maxJump < 4.0f * baseJump.maxJump + 0.05f,
+                         juce::String (label) + " transitions smoothly without a click");
+        };
+        checkSmoothFinite (modFull, "CC1 mod wheel");
+        checkSmoothFinite (pressureFull, "channel pressure");
+        checkSmoothFinite (polyFull, "polyphonic aftertouch");
+
+        // Pre-note CC1 / channel pressure held before noteOn must snap on startNote.
+        const auto renderExpressionEvents = [] (std::vector<audioquality::MidiEventSpec> events,
+                                                std::function<void (HybridWavetableAudioProcessor&)> extraConfig = {})
+        {
+            audioquality::AudioQualityFixture fixture;
+            fixture.id = "expression-mod-custom";
+            fixture.durationSeconds = 0.5;
+            fixture.tailSeconds = 0.0;
+            fixture.randomSeed = 0x4d4f4457u;
+            fixture.midi = std::move (events);
+            return audioquality::OfflineRenderer::render (fixture, [extraConfig] (auto& processor)
+            {
+                const auto set = [&] (const char* id, float value)
+                {
+                    if (auto* parameter = processor.parameters.getParameter (id))
+                        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+                };
+                set ("osc1Level", 1.0f);
+                set ("osc2Level", 0.0f);
+                set ("osc3Level", 0.0f);
+                set ("osc1Pos", 0.5f);
+                set ("osc1Unison", 1.0f);
+                set ("filterType", 0.0f);
+                set ("filterSlope", 3.0f);
+                set ("cutoff", 800.0f);
+                set ("resonance", 0.25f);
+                set ("filterDrive", 0.0f);
+                set ("filterEnvAmount", 0.0f);
+                set ("saturation", 0.0f);
+                set ("lfo1Rate", 5.0f);
+                set ("lfo1Depth", 0.0f);
+                set ("lfo2Depth", 0.0f);
+                set ("driftDepth", 0.0f);
+                set ("ampAttack", 0.001f);
+                set ("ampDecay", 0.001f);
+                set ("ampSustain", 1.0f);
+                set ("delayMix", 0.0f);
+                set ("reverbMix", 0.0f);
+                set ("masterWidth", 1.0f);
+                set ("output", 0.0f);
+                if (extraConfig)
+                    extraConfig (processor);
+            });
+        };
+
+        // Place pre-note controllers in block 0 (0..127) and noteOn at the start
+        // of block 1 (sample 128) so JUCE Synthesiser's minimumSubBlockSize (32)
+        // never coalesces events to different sample offsets between renders.
+        const auto ch1Baseline = renderExpressionEvents ({
+            { juce::MidiMessage::noteOn (1, 60, 0.85f), 128 }
+        });
+        const auto preNoteMod = renderExpressionEvents ({
+            { juce::MidiMessage::controllerEvent (1, 1, 127), 0 },
+            { juce::MidiMessage::noteOn (1, 60, 0.85f), 128 }
+        });
+        test.expect (maximumDifference (ch1Baseline, preNoteMod) > 0.01f,
+                     "CC1 mod wheel sent before noteOn snaps onto the new voice");
+
+        // MIDI channel isolation: CC1 on channel 1 must not modulate a note on channel 2.
+        const auto ch2Baseline = renderExpressionEvents ({
+            { juce::MidiMessage::noteOn (2, 60, 0.85f), 128 }
+        });
+        const auto ch1ModOnCh2Note = renderExpressionEvents ({
+            { juce::MidiMessage::controllerEvent (1, 1, 127), 0 },
+            { juce::MidiMessage::noteOn (2, 60, 0.85f), 128 },
+            { juce::MidiMessage::controllerEvent (1, 1, 127), 4800 }
+        });
+        test.expect (maximumDifference (ch2Baseline, ch1ModOnCh2Note) == 0.0f,
+                     "CC1 on channel 1 does not modulate a note on channel 2");
+
+        // CC121 Reset All Controllers clears held CC1 and channel pressure before noteOn.
+        const auto resetBeforeNote = renderExpressionEvents ({
+            { juce::MidiMessage::controllerEvent (1, 1, 127), 0 },
+            { juce::MidiMessage::channelPressureChange (1, 127), 0 },
+            { juce::MidiMessage::controllerEvent (1, 121, 0), 64 },
+            { juce::MidiMessage::noteOn (1, 60, 0.85f), 128 }
+        });
+        test.expect (maximumDifference (ch1Baseline, resetBeforeNote) == 0.0f,
+                     "CC121 Reset All Controllers clears held CC1 and channel pressure");
+
+        // Mid-note CC121 also returns a sounding modulated voice toward unmodulated state.
+        const auto heldModOnly = renderExpressionEvents ({
+            { juce::MidiMessage::controllerEvent (1, 1, 127), 0 },
+            { juce::MidiMessage::noteOn (1, 60, 0.85f), 128 }
+        });
+        const auto resetMidNote = renderExpressionEvents ({
+            { juce::MidiMessage::controllerEvent (1, 1, 127), 0 },
+            { juce::MidiMessage::noteOn (1, 60, 0.85f), 128 },
+            { juce::MidiMessage::controllerEvent (1, 121, 0), 4800 }
+        });
+        test.expect (maximumDifference (heldModOnly, resetMidNote) > 0.01f,
+                     "mid-note CC121 resets sounding voice modulation");
+
+        // Learned CC1 suppression: when CC1 is learned to an unrelated parameter
+        // (target 1 = osc2Pos, muted because osc2Level = 0), neither the learning
+        // CC1 event nor subsequent CC1 events trigger built-in mod wheel expression.
+        const auto learnedCc1Render = renderExpressionEvents ({
+            { juce::MidiMessage::controllerEvent (1, 1, 127), 0 },
+            { juce::MidiMessage::noteOn (1, 60, 0.85f), 128 },
+            { juce::MidiMessage::controllerEvent (1, 1, 127), 4800 }
+        }, [] (auto& processor) {
+            processor.beginMidiLearn (1); // osc2Pos (muted)
+        });
+        test.expect (maximumDifference (ch1Baseline, learnedCc1Render) == 0.0f,
+                     "MIDI-learned CC1 suppresses built-in mod wheel expression");
+    }
+
     return test.result();
 }

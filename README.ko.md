@@ -2,12 +2,10 @@
 
 [English](README.md) | **한국어**
 
-SEOUL DSP는 JUCE로 만든 macOS용 3오실레이터 하이브리드 웨이브테이블
-신시사이저입니다. 저장소와 CMake 타깃은 작업명 `HybridWavetable`을 씁니다.
+SEOUL DSP(`seoul-dsp`)는 JUCE로 만든 macOS용 3오실레이터 하이브리드 웨이브테이블
+신시사이저입니다. CMake 타깃은 내부 이름 `HybridWavetable`을 씁니다.
 
-프로토타입입니다. 설치 프로그램이나 서명된 릴리스는 없습니다.
-
-![SEOUL DSP editor](docs/wavetable-ui.png)
+![SEOUL DSP editor](docs/seoul-dsp-ui.png)
 
 ## 형식과 요구 사항
 
@@ -24,11 +22,17 @@ CI는 테스트를 돌리려고 Linux에서 VST3와 Standalone을 빌드합니�
 - 2048샘플 프레임 16개를 모핑하는 웨이브테이블 오실레이터 3개, 앨리어싱을 줄이는
   대역 제한 밉 레벨
 - 오실레이터마다 최대 8개 유니슨 보이스, 128보이스 신스 풀
-- 6, 12, 18, 24 dB/oct 슬로프와 드라이브가 있는 로우패스, 하이패스, 밴드패스 필터
-- 앰프/필터 ADSR, 모양이 다섯 가지인 LFO 2개, 드리프트, 랜덤 페이즈, 레가토 글라이드
-- 딜레이, 리버브, 스테레오 폭, 아르페지에이터
+- 6, 12, 18, 24 dB/oct 슬로프와 비선형 드라이브가 있는 로우패스, 하이패스, 밴드패스
+  필터
+- 앰프/필터 ADSR, 모양이 다섯 가지인 LFO 2개, 드리프트, 랜덤 페이즈, 레가토
+  글라이드, 보이스별 아날로그 변화량
+- 연주 표현용 MIDI 제어: 피치 벤드(±2반음), 모듈레이션 휠(CC1: 부드러운 필터 컷오프
+  표현과 LFO1 비브라토), 애프터터치(Channel Pressure 및 Polyphonic Aftertouch:
+  부드러운 필터 컷오프와 웨이브테이블 표현)
+- 딜레이, FDN 리버브, 저역 모노 크로스오버 스테레오 폭, 아르페지에이터
 - 웨이브테이블 그리기, 하모닉 편집, 오디오 파일 임포트
-- MIDI CC Learn, 팩토리 프리셋 12개, 프리셋 파일, A/B 비교
+- MIDI CC Learn, 큐레이션된 팩토리 프리셋 12개(`01 // INIT`는 -18 ±1 LUFS 보정),
+  프리셋 파일, A/B 비교
 - 소리는 그대로 두고 모양만 바꾸는 에디터 룩 90개
 
 ## 조작
@@ -48,7 +52,8 @@ CI는 테스트를 돌리려고 Linux에서 VST3와 Standalone을 빌드합니�
 
 튠과 유니슨은 정수로 스냅됩니다. 드래그하면서 Shift를 누르면 미세 조정됩니다. 값은
 에디터와 호스트 오토메이션에 같은 문자열로 표시됩니다. 피치 벤드는 ±2반음으로
-고정입니다.
+고정이며, 모듈레이션 휠(CC1)과 애프터터치(Channel Pressure 및 Polyphonic
+Aftertouch)는 스무딩을 거쳐 동작하고 0일 때는 소리에 전혀 영향을 주지 않습니다.
 
 ## 빌드와 테스트
 
@@ -65,13 +70,14 @@ ctest --test-dir build --output-on-failure
 
 ```sh
 pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/VST3/SEOUL DSP.vst3"
+pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/Components/SEOUL DSP.component"
 auval -v aumu Hwbl Eona
 ```
 
 실제 에디터에서 스크린샷 다시 만들기:
 
 ```sh
-./build/SeoulDSP_UISnapshot docs/wavetable-ui.png 1120 760
+./build/SeoulDSP_UISnapshot docs/seoul-dsp-ui.png 1120 760
 ```
 
 오디오 품질 러너와 golden 파일 규칙은
@@ -79,18 +85,19 @@ auval -v aumu Hwbl Eona
 
 ## 검증
 
-2026-12-27 소스 상태를 macOS 15에서 확인한 결과입니다.
+2026-12-27 소스 상태를 macOS 15.8.3에서 확인한 결과입니다.
 
 | 검사 | 결과 |
 | --- | --- |
-| 클린 Release 빌드 (Ninja, Universal 2) | 통과 |
-| `ctest` | **실패**, 19개 중 18개 통과. `InitPatch` 실패: INIT 프리셋이 목표 -18 ±1 LUFS에 비해 -45.9 LUFS로 측정됨 |
-| pluginval 1.0.4, strictness 10, VST3 | 통과 |
-| `auval` | 이 리비전에서 실행하지 않음 |
+| 클린 Release 빌드 (Ninja, Universal 2 `arm64` + `x86_64`) | 통과 |
+| `ctest` | **통과**, 19개 중 19개 통과 (`InitPatch`: -17.9 LUFS, 피크 -7.1 dBFS; `FactoryPreset`: 12개 프리셋 전부 통과; `ProcessorQuality`: CC1 모듈레이션 휠·Channel Pressure·Polyphonic Aftertouch 검증 포함) |
+| pluginval 1.0.4, strictness 10, VST3 | 통과 (exit 0) |
+| pluginval 1.0.4, strictness 10, AU | 통과 (exit 0) |
+| `auval -v aumu Hwbl Eona` | 통과 (`AU VALIDATION SUCCEEDED`, exit 0) |
+| `CpuBench` (Release, Normal, 24 dB/oct) | `solo-unison8`: 53.07 ms (실시간 37.7배); `dense16-unison8`: 700.76 ms (실시간 2.85배) |
 | DAW 세션 및 청취 | 이 리비전에서 테스트하지 않음 |
 
-이전 `auval`과 호스트 기록은 `docs/quality/`에 있으며, 이전 바이너리에 대한
-기록입니다.
+이전 호스트 기록은 `docs/quality/`에 있으며, 이전 바이너리에 대한 기록입니다.
 
 ## 알려진 한계
 
@@ -109,15 +116,18 @@ auval -v aumu Hwbl Eona
 - `Source/`: 플러그인, 에디터, DSP
 - `Tests/`: CTest 스위트
 - `Tools/`: UI 스냅샷, CPU 벤치마크, 디자인 가이드 생성기
-- `third_party/eon_dsp/`: 벤더된 DSP 헤더.
-  [PROVENANCE.md](third_party/eon_dsp/PROVENANCE.md) 참고
+- `third_party/eon_dsp/`: 벤더된 DSP 헤더 (MIT 라이선스).
+  [PROVENANCE.md](third_party/eon_dsp/PROVENANCE.md)와
+  [LICENSE](third_party/eon_dsp/LICENSE) 참고
 
 ## 라이선스
 
-이 저장소에는 **아직 `LICENSE` 파일이 없으므로**, 코드를 사용, 복사, 재배포할 권한이
-부여되지 않습니다. 벤더된 `third_party/eon_dsp` 헤더에도 라이선스 파일이 없습니다.
-배포 전에 추가해야 한다고 `PROVENANCE.md`에 기록돼 있습니다.
+SEOUL DSP는 **GNU Affero General Public License v3.0 (AGPL-3.0)**으로 배포됩니다.
+[LICENSE](LICENSE)를 참고하세요.
 
-JUCE 8은 AGPLv3와 상용 JUCE 라이선스의 이중 라이선스이므로, 배포하는 빌드는 둘 중
-하나를 따라야 합니다. `melatonin_inspector`는 configure 때 내려받으며 Debug 빌드에만
-링크됩니다.
+벤더된 `third_party/eon_dsp` 헤더는 **MIT 라이선스**(`Copyright (c) 2026 EON Audio`)로
+배포됩니다. [third_party/eon_dsp/LICENSE](third_party/eon_dsp/LICENSE)를 참고하세요.
+
+JUCE 8은 AGPLv3와 상용 JUCE 라이선스의 이중 라이선스이므로, AGPL-3.0 배포는
+JUCE 8의 오픈소스 조건을 충족합니다. `melatonin_inspector`는 configure 때 내려받으며
+Debug 빌드에만 링크됩니다.

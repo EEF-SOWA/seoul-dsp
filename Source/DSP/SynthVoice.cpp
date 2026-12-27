@@ -69,11 +69,15 @@ SynthVoice::SynthVoice (juce::AudioProcessorValueTreeState& p, std::uint32_t det
 }
 
 void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const WavetableData*>* wt,
-                          const std::atomic<float>* glideFromHz)
+                          const std::atomic<float>* glideFromHz,
+                          const std::array<std::atomic<float>, 16>* modWheelSources,
+                          const std::array<std::atomic<float>, 16>* channelPressureSources)
 {
     sampleRate = sr;
     tableSource = wt;
     glideFromHzSource = glideFromHz;
+    modWheelState = modWheelSources;
+    channelPressureState = channelPressureSources;
     osc1Bank.prepare (sr); osc2Bank.prepare (sr); osc3Bank.prepare (sr);
     voiceFilterLeft.reset();
     voiceFilterRight.reset();
@@ -120,6 +124,12 @@ void SynthVoice::prepare (double sr, int blockSize, const std::atomic<const Wave
     initialiseSmoother (smoothedFilterEnvAmount, "filterEnvAmount", 0.5f);
     smoothedPitchBend.reset (sr, 0.005);
     smoothedPitchBend.setCurrentAndTargetValue (0.0f);
+    smoothedModWheel.reset (sr, 0.015);
+    smoothedModWheel.setCurrentAndTargetValue (0.0f);
+    smoothedAftertouch.reset (sr, 0.015);
+    smoothedAftertouch.setCurrentAndTargetValue (0.0f);
+    polyAftertouchValue = 0.0f;
+    channelPressureHeld = 0.0f;
     // The parameters read above are whatever the host held at prepare() time.
     // Anything written between prepare() and the first block must not fade in,
     // so the first block re-reads them and snaps instead of ramping.
@@ -211,6 +221,26 @@ void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::Synthesise
     // A held wheel starts the note already bent, so snap rather than glide.
     pitchWheelMoved (currentPitchWheelPosition);
     smoothedPitchBend.setCurrentAndTargetValue (smoothedPitchBend.getTargetValue());
+    int channelIndex = 0;
+    for (int ch = 1; ch <= 16; ++ch)
+    {
+        if (isPlayingChannel (ch))
+        {
+            channelIndex = ch - 1;
+            break;
+        }
+    }
+    const float heldModWheel = modWheelState != nullptr
+                                   ? juce::jlimit (0.0f, 1.0f,
+                                                   (*modWheelState)[(size_t) channelIndex].load (std::memory_order_relaxed))
+                                   : 0.0f;
+    smoothedModWheel.setCurrentAndTargetValue (heldModWheel);
+    polyAftertouchValue = 0.0f;
+    channelPressureHeld = channelPressureState != nullptr
+                              ? juce::jlimit (0.0f, 1.0f,
+                                              (*channelPressureState)[(size_t) channelIndex].load (std::memory_order_relaxed))
+                              : 0.0f;
+    smoothedAftertouch.setCurrentAndTargetValue (channelPressureHeld);
 }
 
 void SynthVoice::pitchWheelMoved (int wheelValue)
@@ -219,6 +249,33 @@ void SynthVoice::pitchWheelMoved (int wheelValue)
     smoothedPitchBend.setTargetValue (
         ((float) juce::jlimit (0, 16383, wheelValue) - 8192.0f) / 8192.0f
         * bendRangeSemitones);
+}
+
+void SynthVoice::controllerMoved (int controllerNumber, int newControllerValue)
+{
+    if (controllerNumber == 1)
+    {
+        smoothedModWheel.setTargetValue (juce::jlimit (0, 127, newControllerValue) / 127.0f);
+    }
+    else if (controllerNumber == 121) // Reset All Controllers
+    {
+        smoothedModWheel.setTargetValue (0.0f);
+        polyAftertouchValue = 0.0f;
+        channelPressureHeld = 0.0f;
+        smoothedAftertouch.setTargetValue (0.0f);
+    }
+}
+
+void SynthVoice::aftertouchChanged (int newAftertouchValue)
+{
+    polyAftertouchValue = juce::jlimit (0, 127, newAftertouchValue) / 127.0f;
+    smoothedAftertouch.setTargetValue (juce::jmax (polyAftertouchValue, channelPressureHeld));
+}
+
+void SynthVoice::channelPressureChanged (int newChannelPressureValue)
+{
+    channelPressureHeld = juce::jlimit (0, 127, newChannelPressureValue) / 127.0f;
+    smoothedAftertouch.setTargetValue (juce::jmax (polyAftertouchValue, channelPressureHeld));
 }
 
 void SynthVoice::stopNote (float, bool allowTailOff)
@@ -418,7 +475,11 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         const float wavetable3 = smoothedWavetable3.getNextValue();
         const float filterEnvAmount = smoothedFilterEnvAmount.getNextValue();
         
-        const float lfo1 = lfo1Active ? lfoShapeValue (lfo1Shape, lfo1Phase, lfo1SampleHold) : 0.0f;
+        const float modWheel = smoothedModWheel.getNextValue();
+        const float aftertouch = smoothedAftertouch.getNextValue();
+        const float lfo1 = (lfo1Active || modWheel > 0.0f)
+                               ? lfoShapeValue (lfo1Shape, lfo1Phase, lfo1SampleHold)
+                               : 0.0f;
         const float lfo2 = lfo2Active ? lfoShapeValue (lfo2Shape, lfo2Phase, lfo2SampleHold) : 0.0f;
         lfo1Phase += lfo1Increment;
         lfo2Phase += lfo2Increment;
@@ -450,6 +511,16 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
         };
         applyLfo (lfo1, lfo1DepthValue, lfo1Target);
         applyLfo (lfo2, lfo2DepthValue, lfo2Target);
+        if (modWheel > 0.0f)
+        {
+            lfoCutoffOctaves += modWheel * 1.5f;
+            pitchSemitones += lfo1 * modWheel * 0.35f;
+        }
+        if (aftertouch > 0.0f)
+        {
+            lfoCutoffOctaves += aftertouch * 2.0f;
+            wavetableMod += aftertouch * 0.15f;
+        }
         if (glideCoefficient > 0.0f)
         {
             glideRatio += (1.0f - glideRatio) * glideCoefficient;
@@ -544,8 +615,12 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& output, int start, i
     else
         saturationStage.process (preSatLeft, outRight != nullptr ? preSatRight : nullptr, count,
                                  startWetMix, endWetMix);
-    const float startMakeup = 1.0f - blockStartSat * 0.18f;
-    const float endMakeup = 1.0f - blockEndSat * 0.18f;
+    // Recover +6 dB of the -21.6 dB pre-filter (/3) + pre-saturation (*0.25)
+    // headroom after SaturationStage so filter drive and saturation operating
+    // points stay unchanged while single-oscillator patches reach -18 LUFS cleanly.
+    constexpr float voiceOutputMakeup = 2.0f;
+    const float startMakeup = (1.0f - blockStartSat * 0.18f) * voiceOutputMakeup;
+    const float endMakeup = (1.0f - blockEndSat * 0.18f) * voiceOutputMakeup;
     const float invCount = count > 1 ? 1.0f / (float) (count - 1) : 0.0f;
     for (int i = 0; i < count; ++i)
     {
