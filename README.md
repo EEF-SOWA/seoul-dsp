@@ -1,60 +1,127 @@
 # SEOUL DSP
 
-JUCE 8.0.14 기반 macOS 하이브리드 웨이브테이블 신시사이저입니다. 제품 이름은 **SEOUL DSP**, CMake 타깃은 `HybridWavetable`, 제조사 코드는 `EEFL`, 플러그인 코드는 `Hwbl`입니다.
+**English** | [한국어](README.ko.md)
 
-프로토타입입니다. 설치 패키지는 없습니다.
+SEOUL DSP is a three-oscillator hybrid wavetable synthesizer for macOS, built
+with JUCE. The repository and CMake target use the working name
+`HybridWavetable`.
 
-## 형식
+This is a prototype. There is no installer or signed release.
 
-- VST3
-- Audio Unit (AU) — macOS 전용
-- Standalone
-- Universal Binary (`arm64` + `x86_64`)
-- 최소 macOS 12.0
+![SEOUL DSP editor](docs/wavetable-ui.png)
 
-## 빌드
+## Formats and requirements
+
+- VST3, AU, and Standalone
+- macOS 12 or later, Universal 2 (`arm64` and `x86_64`)
+- Stereo output, with MIDI input
+- To build: Xcode command-line tools, CMake 3.22 or later, and Ninja
+
+CI builds VST3 and Standalone on Linux to run the tests. Linux is not a supported
+release platform.
+
+## Features
+
+- Three wavetable oscillators that morph through 16 frames of 2048 samples, with
+  band-limited mip levels to reduce aliasing
+- Up to 8 unison voices per oscillator, and a 128-voice synth pool
+- Low-pass, high-pass, and band-pass filter with 6, 12, 18, and 24 dB/oct slopes
+  and drive
+- Amp and filter ADSR, two LFOs with five shapes, drift, random phase, and legato
+  glide
+- Delay, reverb, stereo width, and arpeggiator
+- Wavetable drawing, harmonic editing, and audio-file import
+- MIDI CC learn, 12 factory presets, preset files, and A/B compare
+- 90 editor looks that change the presentation only, not the sound
+
+## Controls
+
+| Section | Controls |
+| --- | --- |
+| Oscillators | Wavetable position and detune for each oscillator, plus unison key track. Drag on the waveform to draw, or Shift-drag to edit harmonics. `Undo` and `Redo` apply to these edits |
+| Filter | Type, slope, cutoff (20 Hz to 20 kHz), resonance, drive (-12 to +24 dB), and envelope amount |
+| Output | Saturation and its quality, and output level (-60 to +6 dB) |
+| Performance | Velocity sense, glide time (0 to 2 s), and analog variation |
+| Env tab | Amp ADSR and filter ADSR |
+| Osc tab | Level, tune (±24 semitones), unison (1 to 8), and spread for each oscillator |
+| Mod tab | Rate, depth, shape, and destination (pitch, cutoff, or wavetable) for LFO 1 and 2, plus drift and random phase |
+| FX tab | Delay time, feedback, and mix; reverb size, damping, and mix; stereo width |
+| Arp tab | On/off, pattern (up, down, up/down, or random), rate, and gate |
+| Presets and tools | Factory preset menu, save and load preset, load audio, A/B, MIDI CC learn, UI type, and editor size |
+
+Tune and unison snap to whole numbers. Hold Shift while dragging for fine
+adjustment. Values use the same text in the editor and in host automation. Pitch
+bend is fixed at ±2 semitones.
+
+## Build and test
 
 ```sh
-cmake -B Build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
-  -DCMAKE_OSX_ARCHITECTURES='arm64;x86_64'
-cmake --build Build --config Debug -j2
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-첫 configure가 JUCE 8.0.14를 받습니다. `COPY_PLUGIN_AFTER_BUILD`가 켜져 있으면 AU와 VST3가 `~/Library/Audio/Plug-Ins/`에 복사됩니다.
+The first configure downloads JUCE 8.0.14. **The build copies the VST3 and AU
+bundles into `~/Library/Audio/Plug-Ins/`** and replaces any earlier build there.
 
-macOS가 아닌 환경에서는 AU를 빼고 VST3와 Standalone만 만듭니다. 그 경로는 CI용이고, 배포 바이너리는 macOS 빌드입니다.
-
-## 테스트
+Format checks, after a build has installed the bundles:
 
 ```sh
-ctest --test-dir Build -C Debug --output-on-failure
-auval -v aumu Hwbl EEFL
+pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/VST3/SEOUL DSP.vst3"
+auval -v aumu Hwbl Eona
 ```
 
-DSP 테스트는 기본 테이블 생성, 포지션 모핑, 오디오 리샘플, 빈 입력, 유한한 오실레이터 출력을 봅니다. 프로세서 스모크 테스트는 MIDI Learn과 프리셋 왕복, 128보이스 렌더/릴리스를 봅니다. `auval`은 AU 수명, 파라미터, MIDI, 포맷, 렌더 경로를 검사하며 CI가 아니라 로컬 macOS에서 돌립니다.
+Regenerate the screenshot from the real editor:
 
-품질 측정 러너와 golden 규칙은 [docs/quality/README.md](docs/quality/README.md)에 있습니다.
+```sh
+./build/SeoulDSP_UISnapshot docs/wavetable-ui.png 1120 760
+```
 
-## 조작
+The audio-quality runner and its golden-file rules are described in
+[docs/quality/README.md](docs/quality/README.md) (Korean).
 
-에디터에는 독립된 웨이브테이블 포지션 세 개, 필터 타입/슬로프, 컷오프, 레조넌스, 필터 드라이브, 새촬레이션, 앰프/필터 ADSR, 오디오 임포트, 프리셋 저장/불러오기, 팩토리 프리셋 메뉴가 있습니다. 팩토리 프리셋은 열 개의 결정적 생성 사운드이며, 고르면 오실레이터, 필터, 드라이브, 새촬레이션, 출력, 엔벨로프가 바로 적용됩니다. 파형 영역을 드래그하면 그리고, Shift-드래그는 하모닉을 고칩니다.
+## Validation
 
-아래쪽 패널은 `ENV / OSC / MOD / FX / ARP` 탭으로 바뀝니다. OSC는 오실레이터별 레벨·튠·유니슨·스프레드, MOD는 LFO 레이트·뎁스·모양·목적지와 드리프트·랜덤 페이즈, FX는 딜레이·리버브·스테레오 폭, ARP는 아르페지에이터를 다룹니다. 모든 파라미터는 에디터에서 조작할 수 있고, 값은 단위와 함께(`12.0 kHz`, `-6.0 dB`, `250 ms`) 노브와 호스트 오토메이션에 같은 문자열로 표시됩니다. 튠·유니슨은 드래그 시 정수로 스냅되고, Shift를 누르면 미세 조정됩니다.
+Checked on macOS 15, on the source state of 2026-12-27:
 
-## 프로토타입 한계
+| Check | Result |
+| --- | --- |
+| Clean Release build (Ninja, Universal 2) | Pass |
+| `ctest` | **Fail**, 18 of 19 pass. `InitPatch` fails: the INIT preset measures -45.9 LUFS against a target of -18 ±1 |
+| pluginval 1.0.4, strictness 10, VST3 | Pass |
+| `auval` | Not run on this revision |
+| DAW session and listening | Not tested on this revision |
 
-- 오디오 임포트는 JUCE 플랫폼 포맷을 씁니다. macOS에서는 WAV, AIFF, M4A/CoreAudio 등 CoreAudio가 읽는 포맷입니다. 선택기는 모든 파일을 받고, 디코더가 읽을 수 있는지 결정합니다. 임포트 샘플은 테이블의 2048 리샘플 위치에서 읽으므로, 원본 파일 크기 전체가 메모리에 올라가지 않습니다.
-- 프리셋 파일은 APVTS 파라미터, 편집된 웨이브테이블, MIDI CC 할당을 저장합니다.
-- 8/12/18/24 dB/oct는 JUCE 상태변수 필터 스테이지 하나 또는 둘에 대응합니다. 보정된 아날로그 모델이 아닙니다.
-- 파라미터는 호스트 오토메이션이 되고 MIDI 입력과 Learn이 켜져 있습니다. Ableton/Logic에 넣어 보는 검사는 아직 DAW가 필요합니다.
+Older `auval` and host records are in `docs/quality/`. They describe earlier
+binaries.
 
-## 저장소 지도
+## Known limitations
 
-- `Source/` 플러그인과 DSP
-- `Tests/` CTest
-- `Tools/` CPU 벤치와 UI 스냅샷
-- `third_party/eon_dsp/` 벤더된 헤더. 출처는 [PROVENANCE.md](third_party/eon_dsp/PROVENANCE.md)
+- Audio import reads the formats that JUCE and macOS can decode. The file picker
+  accepts every file, and the decoder decides whether it can be read.
+- A preset file stores parameters, edited wavetables, and MIDI CC assignments.
+  A/B snapshots are not saved.
+- The `High (deprecated)` saturation quality is kept for old sessions and sounds
+  the same as `Normal`.
+- The filter is not a calibrated model of an analog circuit.
+- No listening test or DAW session test has been done on this revision.
+- Builds are not signed with an Apple Developer ID and are not notarized.
 
-## 라이선스
+## Repository map
 
-SPDX 라이선스가 없습니다. `third_party/eon_dsp`도 LICENSE 파일이 없고, 배포 전에 명시해야 한다고 [PROVENANCE.md](third_party/eon_dsp/PROVENANCE.md)에 적혀 있습니다. 라이선스를 정하기 전에는 이 저장소를 오픈소스 재배포로 보지 마세요. configure 때 받는 JUCE 8은 JUCE 자신의 라이선스를 따릅니다.
+- `Source/`: plug-in, editor, and DSP
+- `Tests/`: CTest suites
+- `Tools/`: UI snapshot, CPU benchmark, and design guide generator
+- `third_party/eon_dsp/`: vendored DSP headers. See
+  [PROVENANCE.md](third_party/eon_dsp/PROVENANCE.md)
+
+## License
+
+This repository has **no `LICENSE` file yet**, so no permission to use, copy, or
+redistribute the code is granted. The vendored `third_party/eon_dsp` headers also
+have no license file. `PROVENANCE.md` records that one must be added before
+distribution.
+
+JUCE 8 is dual-licensed under AGPLv3 and the commercial JUCE license, so a
+distributed build must follow one of them. `melatonin_inspector` is downloaded at
+configure time and linked in Debug builds only.

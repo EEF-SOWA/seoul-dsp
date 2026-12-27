@@ -179,6 +179,8 @@ if (BUILD_TESTING)
   set_target_properties(AudioQualityFixtures PROPERTIES MACOSX_DEPLOYMENT_TARGET "12.0")
   target_include_directories(AudioQualityFixtures PUBLIC
     $<TARGET_PROPERTY:AudioQualityFixturesHeader,JUCE_GENERATED_SOURCES_DIRECTORY>)
+  # Without this a clean parallel build can compile before JuceHeader.h exists.
+  add_dependencies(AudioQualityFixtures AudioQualityFixturesHeader)
 
   juce_add_console_app(AudioQualityMetricsTests PRODUCT_NAME "Audio Quality Metrics Tests")
   juce_generate_juce_header(AudioQualityMetricsTests)

@@ -6,7 +6,7 @@ to an exact, inspectable revision.
 
 | Field | Value |
 | --- | --- |
-| Source checkout | `/Users/sungha/Desktop/EON LLM wiki/EON Audio Plugin/eon_dsp` |
+| Source checkout | local `eon_dsp` checkout |
 | Source remote | none configured (local-only repository) |
 | Revision | `c8e71f3c826e43f574804ecf63edaea1f34120ad` |
 | Revision subject | `test: harden eon dsp core contracts` |
