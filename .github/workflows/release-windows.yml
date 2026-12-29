@@ -24,7 +24,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # JUCE and melatonin_inspector come from FetchContent.
       # No -G: windows-latest now ships Visual Studio 2026, so CMake picks the installed version.
