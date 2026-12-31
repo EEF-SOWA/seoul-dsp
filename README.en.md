@@ -83,7 +83,7 @@ Format checks, after a build has installed the bundles:
 ```sh
 pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/VST3/SEOUL DSP.vst3"
 pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/Components/SEOUL DSP.component"
-auval -v aumu Hwbl Eona
+auval -v aumu Hwbl EONA
 ```
 
 Regenerate the screenshot from the real editor:
@@ -105,7 +105,7 @@ Checked on macOS 15.8.3, on the source state of 2026-12-27:
 | `ctest` | **Pass**, 19 of 19 pass (`InitPatch`: -17.9 LUFS, peak -7.1 dBFS; `FactoryPreset`: all 12 presets pass; `ProcessorQuality`: includes CC1 Mod Wheel, Channel Pressure, and Polyphonic Aftertouch) |
 | pluginval 1.0.4, strictness 10, VST3 | Pass (exit 0) |
 | pluginval 1.0.4, strictness 10, AU | Pass (exit 0) |
-| `auval -v aumu Hwbl Eona` | Pass (`AU VALIDATION SUCCEEDED`, exit 0) |
+| `auval -v aumu Hwbl EONA` | Pass (`AU VALIDATION SUCCEEDED`, exit 0) |
 | `CpuBench` (Release, Normal, 24 dB/oct) | `solo-unison8`: 53.07 ms (37.7x realtime); `dense16-unison8`: 700.76 ms (2.85x realtime) |
 | DAW session and listening | Not tested on this revision |
 

@@ -82,7 +82,7 @@ ctest --test-dir build --output-on-failure
 ```sh
 pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/VST3/SEOUL DSP.vst3"
 pluginval --strictness-level 10 --validate "$HOME/Library/Audio/Plug-Ins/Components/SEOUL DSP.component"
-auval -v aumu Hwbl Eona
+auval -v aumu Hwbl EONA
 ```
 
 실제 에디터에서 스크린샷 다시 만들기:
@@ -104,7 +104,7 @@ auval -v aumu Hwbl Eona
 | `ctest` | **통과**, 19개 중 19개 통과 (`InitPatch`: -17.9 LUFS, 피크 -7.1 dBFS; `FactoryPreset`: 12개 프리셋 전부 통과; `ProcessorQuality`: CC1 모듈레이션 휠·Channel Pressure·Polyphonic Aftertouch 검증 포함) |
 | pluginval 1.0.4, strictness 10, VST3 | 통과 (exit 0) |
 | pluginval 1.0.4, strictness 10, AU | 통과 (exit 0) |
-| `auval -v aumu Hwbl Eona` | 통과 (`AU VALIDATION SUCCEEDED`, exit 0) |
+| `auval -v aumu Hwbl EONA` | 통과 (`AU VALIDATION SUCCEEDED`, exit 0) |
 | `CpuBench` (Release, Normal, 24 dB/oct) | `solo-unison8`: 53.07 ms (실시간 37.7배); `dense16-unison8`: 700.76 ms (실시간 2.85배) |
 | DAW 세션 및 청취 | 이 리비전에서 테스트하지 않음 |
 
